@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback, memo } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import {
   Leaf, Info, Mail, Trash2, Check, Sprout, TreePine, ListChecks, RotateCcw, Flame, Award, MapPin, Wind, Waves, Layers,
   Car, Snowflake, Beef, Tv, ShoppingBag, Droplets, Bike, Sparkles, ShieldCheck,
@@ -417,41 +418,44 @@ const MISSIONS = [
   { id: 6, t: "Berjalan kaki atau naik angkutan umum", d: "Satu perjalanan tanpa kendaraan pribadi", p: 15, icon: Bike },
 ];
 
-/* ---------- TAB 4: PETA EKOLOGI (React Leaflet + OpenStreetMap) ---------- */
+/* ---------- TAB 4: PETA EKOLOGI (React Leaflet + OpenStreetMap, data nyata) ---------- */
 const GEO_CATS = [
   { key: "all", label: "Semua", icon: Layers, color: "#027A48" },
   { key: "udara", label: "Udara", icon: Wind, color: "#0EA5E9" },
-  { key: "air", label: "Air", icon: Waves, color: "#2563EB" },
+  { key: "air", label: "Air", icon: Droplets, color: "#2563EB" },
   { key: "hutan", label: "Hutan", icon: TreePine, color: "#16A34A" },
   { key: "limbah", label: "Limbah", icon: Trash2, color: "#D97706" },
 ];
 const STATUS_COLOR = { Kritis: "#D92D20", Waspada: "#F79009", Aman: EMERALD };
-const GEO_POINTS = [
-  // Titik simulasi edukatif untuk wilayah Tapanuli Utara (koordinat perkiraan, bukan hasil pengukuran sensor)
-  { id: 1, name: "Pusat Kota Tarutung", cat: "udara", status: "Waspada", lat: 2.0167, lng: 98.9667, desc: "Asap kendaraan dan pembakaran sampah terbuka di jam sibuk membuat kualitas udara naik turun. Kurangi pakai motor untuk jarak dekat dan jangan bakar sampah." },
-  { id: 2, name: "Sipoholon", cat: "udara", status: "Aman", lat: 2.0500, lng: 98.9300, desc: "Udara pegunungan yang relatif bersih dan sejuk dengan lalu lintas ringan. Pertahankan dengan menjaga pepohonan dan tidak membakar lahan." },
-  { id: 3, name: "Hutan Siatas Barita", cat: "hutan", status: "Aman", lat: 2.0000, lng: 99.0000, desc: "Kawasan hutan dan perbukitan yang masih rimbun. Tutupan pohonnya menahan longsor, menjaga mata air, dan menyimpan karbon." },
-  { id: 4, name: "Hutan Adiankoting", cat: "hutan", status: "Aman", lat: 1.9700, lng: 98.9000, desc: "Tegakan hutan dan kebun campuran yang masih terjaga di lereng. Menanam pohon pelindung membantu mempertahankan tanah dan sumber air." },
-  { id: 5, name: "Lereng Gundul Adiankoting", cat: "hutan", status: "Kritis", lat: 1.9450, lng: 98.8700, desc: "Titik simulasi lereng yang pohonnya banyak dibuka. Tanah mudah longsor saat hujan deras dan lapisan tanah suburnya terbawa air." },
-  { id: 6, name: "Aek Sigeaon, Tarutung", cat: "air", status: "Waspada", lat: 2.0100, lng: 98.9750, desc: "Limbah rumah tangga dan sampah yang terbuang ke sungai membuat air keruh di beberapa ruas. Pilah sampah dan jangan buang ke aliran sungai." },
-  { id: 7, name: "Sumber Mata Air Siatas Barita", cat: "air", status: "Aman", lat: 2.0250, lng: 98.9900, desc: "Mata air di kawasan berhutan yang masih jernih. Hutan di hulu adalah kunci agar debit dan kualitas airnya tetap terjaga." },
-  { id: 8, name: "Hilir Sungai Sipoholon", cat: "air", status: "Kritis", lat: 2.0650, lng: 98.9200, desc: "Titik simulasi aliran dengan penumpukan sampah plastik dan limbah ternak yang menurunkan kualitas air bagi warga di hilir." },
-  { id: 9, name: "Pasar Tarutung", cat: "limbah", status: "Kritis", lat: 2.0200, lng: 98.9600, desc: "Sampah organik dan plastik pasar menumpuk cepat dan sering terbuang sembarangan. Pemilahan serta pengomposan sisa sayur bisa mengurangi timbunan." },
-  { id: 10, name: "Permukiman Sipoholon", cat: "limbah", status: "Waspada", lat: 2.0400, lng: 98.9450, desc: "Pengelolaan sampah rumah tangga belum merata sehingga sebagian dibakar atau dibuang ke kebun. Mulai dari memilah sampah organik dan anorganik." },
-  // Titik simulasi edukatif di kota-kota besar, agar pengguna dari luar Tapanuli Utara tetap melihat data di sekitar mereka
-  { id: 11, name: "Bundaran HI, Jakarta Pusat", cat: "udara", status: "Kritis", lat: -6.1950, lng: 106.8230, desc: "Titik simulasi kawasan padat kendaraan dengan polusi udara tinggi pada jam sibuk. Naik transportasi umum, bersepeda, atau berjalan kaki membantu menurunkan emisi." },
-  { id: 12, name: "Taman Menteng, Jakarta Pusat", cat: "hutan", status: "Aman", lat: -6.1960, lng: 106.8350, desc: "Ruang hijau kota dengan pepohonan rindang yang membantu menyerap polutan dan menurunkan suhu sekitar. Taman seperti ini perlu dijaga dan diperbanyak." },
-  { id: 13, name: "Sungai Deli, Medan", cat: "air", status: "Kritis", lat: 3.5750, lng: 98.6800, desc: "Titik simulasi aliran sungai kota dengan sampah plastik dan limbah rumah tangga yang menumpuk. Jangan buang sampah ke sungai dan pilah sampah dari rumah." },
-  { id: 14, name: "Hulu Citarum, Dayeuhkolot, Bandung", cat: "air", status: "Waspada", lat: -6.9850, lng: 107.6280, desc: "Titik simulasi aliran sungai yang menerima limbah domestik dan sampah dari permukiman padat. Pengelolaan sampah di tingkat rumah tangga sangat menentukan kualitas airnya." },
-  { id: 15, name: "Hutan Kota Babakan Siliwangi, Bandung", cat: "hutan", status: "Aman", lat: -6.8900, lng: 107.6070, desc: "Hutan kota yang masih rimbun di tengah kawasan padat. Pepohonannya menjaga udara tetap sejuk dan menjadi tempat resapan air hujan." },
-  { id: 16, name: "Mangrove Wonorejo, Surabaya", cat: "hutan", status: "Waspada", lat: -7.3050, lng: 112.8330, desc: "Titik simulasi kawasan mangrove pesisir yang menahan abrasi, tetapi terancam sampah kiriman dan alih fungsi lahan. Menanam dan menjaga mangrove melindungi pantai." },
-  { id: 17, name: "Sekitar TPA Benowo, Surabaya", cat: "limbah", status: "Kritis", lat: -7.2300, lng: 112.6350, desc: "Titik simulasi kawasan pengolahan sampah dengan timbunan besar dan potensi bau serta pencemaran. Mengurangi sampah dari sumbernya adalah langkah paling efektif." },
-];
-const PIN_ICONS = Object.fromEntries(Object.entries(STATUS_COLOR).map(([k, c]) => [k, L.divIcon({
-  className: "",
-  html: `<span style="display:block;width:24px;height:24px;border-radius:9999px;background:${c};border:3px solid #fff;box-shadow:0 3px 10px rgba(16,24,40,.35)"></span>`,
-  iconSize: [24, 24], iconAnchor: [12, 12], popupAnchor: [0, -14],
-})]));
+const CAT_META = {
+  udara: { icon: Wind, label: "Udara", color: "#0EA5E9" },
+  air: { icon: Droplets, label: "Air", color: "#2563EB" },
+  hutan: { icon: TreePine, label: "Hutan", color: "#16A34A" },
+  limbah: { icon: Trash2, label: "Limbah", color: "#D97706" },
+};
+
+// Ikon penanda: bentuk dan warna sudah menjelaskan kategorinya, tanpa perlu diketuk.
+// Udara: lingkaran bening dengan cincin warna status. Air: biru. Hutan: pohon hijau (oranye bila statusnya buruk). Limbah: kuning tua.
+const glyph = (Icon, color) => renderToStaticMarkup(<Icon size={18} color={color} strokeWidth={2.4} />);
+const iconCache = {};
+function pinIcon(p) {
+  const key = `${p.cat}-${p.status || "-"}`;
+  if (iconCache[key]) return iconCache[key];
+  let bg = "#fff", fg = "#fff", border = "#fff", extra = "";
+  if (p.cat === "udara") {
+    const c = STATUS_COLOR[p.status] || "#0EA5E9";
+    bg = "rgba(255,255,255,.55)"; fg = c; border = c; extra = "backdrop-filter:blur(3px);";
+  } else if (p.cat === "air") bg = "#2563EB";
+  else if (p.cat === "hutan") bg = p.status === "Kritis" || p.status === "Waspada" ? "#F97316" : "#16A34A";
+  else bg = "#D97706";
+  const Icon = CAT_META[p.cat].icon;
+  iconCache[key] = L.divIcon({
+    className: "",
+    html: `<span style="display:flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:9999px;background:${bg};border:3px solid ${border};box-shadow:0 3px 10px rgba(16,24,40,.35);${extra}">${glyph(Icon, fg)}</span>`,
+    iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -18],
+  });
+  return iconCache[key];
+}
 
 const USER_ICON = L.divIcon({
   className: "",
@@ -461,45 +465,107 @@ const USER_ICON = L.divIcon({
 const DEFAULT_CENTER = [2.0031, 98.9640]; // Tapanuli Utara
 const DEFAULT_ZOOM = 11; // pas untuk Tarutung, Sipoholon, Adiankoting, dan Siatas Barita
 const USER_ZOOM = 12; // zoom saat peta dipusatkan ke lokasi pengguna
+const MIN_LIVE_ZOOM = 11; // di bawah ini area terlalu luas, data nyata tidak dimuat
+const OSM_PER_SET = 25; // batas objek per kategori agar peta tetap ringan
+const LIVE_TTL = 10 * 60 * 1000; // data di-cache 10 menit per area
 
-/* ---------- Titik simulasi dinamis: dibangkitkan hanya di sekitar area yang sedang dilihat ---------- */
-const SIM_NAMES = {
-  udara: ["Stasiun Pantau Udara Lokal", "Titik Pantau Debu Jalan"],
-  air: ["Area Aliran Sungai", "Titik Pantau Air Permukaan"],
-  hutan: ["Titik Resapan Kota", "Area Tutupan Pohon"],
-  limbah: ["Titik Penumpukan Sampah", "Area Pengumpulan Sampah Warga"],
-};
-const SIM_DESC = {
-  udara: "Titik simulasi kualitas udara. Kendaraan dan pembakaran terbuka biasanya menjadi penyumbang utama polusi di area seperti ini.",
-  air: "Titik simulasi kualitas air. Sampah dan limbah rumah tangga di sekitar aliran dapat menurunkan kejernihan air.",
-  hutan: "Titik simulasi tutupan hijau. Pohon dan lahan resapan membantu menyerap karbon dan menahan air hujan.",
-  limbah: "Titik simulasi pengelolaan sampah. Pemilahan di sumber membantu mengurangi timbunan di area seperti ini.",
-};
-const SIM_STATUS = ["Aman", "Waspada", "Kritis"];
-const SIM_MAX = 5; // batas tetap agar peta tetap ringan
-const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-let simSeq = 0;
-function genSimPoints(center) {
-  const n = 3 + Math.floor(Math.random() * (SIM_MAX - 2)); // 3 sampai 5 titik
-  const cats = Object.keys(SIM_NAMES);
-  return Array.from({ length: n }, () => {
-    const cat = pick(cats);
-    return {
-      id: `sim-${++simSeq}`, sim: true, cat, name: pick(SIM_NAMES[cat]), status: pick(SIM_STATUS), desc: SIM_DESC[cat],
-      lat: center.lat + (Math.random() - 0.5) * 0.1, // +/- 0,05 derajat
-      lng: center.lng + (Math.random() - 0.5) * 0.1,
-    };
-  });
+const OSM_NOTE = "Lokasi ini terpetakan di OpenStreetMap. Kondisi atau kualitasnya belum diukur oleh MyWORLD.";
+
+/* ---------- Data nyata: lokasi hutan, air, dan limbah dari OpenStreetMap (Overpass API) ---------- */
+function classifyOsm(t) {
+  if (t.landuse === "forest" || t.natural === "wood") return { cat: "hutan", name: t.name || "Tutupan hutan" };
+  if (t.natural === "water" || t.waterway) return { cat: "air", name: t.name || (t.waterway ? "Sungai" : "Badan air") };
+  if (t.landuse === "landfill") return { cat: "limbah", name: t.name || "TPA / tempat pembuangan akhir" };
+  if (t.amenity === "recycling") return { cat: "limbah", name: t.name || "Titik daur ulang" };
+  if (t.amenity === "waste_transfer_station") return { cat: "limbah", name: t.name || "Stasiun transfer sampah" };
+  if (t.amenity === "waste_disposal") return { cat: "limbah", name: t.name || "Tempat pembuangan sampah" };
+  return null;
 }
-const SIM_ICONS = Object.fromEntries(Object.entries(STATUS_COLOR).map(([k, c]) => [k, L.divIcon({
-  className: "",
-  html: `<span style="display:block;width:22px;height:22px;border-radius:9999px;background:#fff;border:4px solid ${c};box-shadow:0 3px 10px rgba(16,24,40,.25)"></span>`,
-  iconSize: [22, 22], iconAnchor: [11, 11], popupAnchor: [0, -12],
-})]));
 
-// Setiap peta selesai digeser, titik simulasi lama ditimpa titik baru di sekitar pusat peta
-function SimPoints({ onChange }) {
-  useMapEvents({ moveend: (e) => onChange(genSimPoints(e.target.getCenter())) });
+async function fetchOsm(s, w, n, e, signal) {
+  const bb = `${s},${w},${n},${e}`;
+  const q = `[out:json][timeout:20];
+(way["landuse"="forest"](${bb});way["natural"="wood"](${bb});relation["landuse"="forest"](${bb});relation["natural"="wood"](${bb}););out center ${OSM_PER_SET};
+(way["natural"="water"](${bb});relation["natural"="water"](${bb});way["waterway"="river"](${bb}););out center ${OSM_PER_SET};
+(node["amenity"~"^(waste_disposal|waste_transfer_station|recycling)$"](${bb});way["amenity"~"^(waste_disposal|waste_transfer_station|recycling)$"](${bb});way["landuse"="landfill"](${bb}););out center ${OSM_PER_SET};`;
+  const r = await fetch("https://overpass-api.de/api/interpreter", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: "data=" + encodeURIComponent(q),
+    signal,
+  });
+  if (!r.ok) throw new Error("osm " + r.status);
+  const j = await r.json();
+  const seen = new Set();
+  const out = [];
+  (j.elements || []).forEach((el) => {
+    const c = classifyOsm(el.tags || {});
+    const lat = el.lat ?? el.center?.lat, lng = el.lon ?? el.center?.lon;
+    const id = `osm-${el.type}-${el.id}`;
+    if (!c || lat == null || lng == null || seen.has(id)) return;
+    seen.add(id);
+    out.push({ id, cat: c.cat, name: c.name, lat, lng, status: null, desc: OSM_NOTE, real: "OpenStreetMap" });
+  });
+  return out;
+}
+
+/* ---------- Data nyata: kualitas udara tiap area dari Open-Meteo (titik grid 3 x 3 di area peta) ---------- */
+async function fetchAqiGrid(s, w, n, e, signal) {
+  const lats = [], lngs = [];
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+    lats.push((s + ((n - s) * (i + 0.5)) / 3).toFixed(4));
+    lngs.push((w + ((e - w) * (j + 0.5)) / 3).toFixed(4));
+  }
+  const r = await fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lats.join(",")}&longitude=${lngs.join(",")}&current=european_aqi`, { signal });
+  if (!r.ok) throw new Error("aqi " + r.status);
+  const j = await r.json();
+  const arr = Array.isArray(j) ? j : [j];
+  return arr.map((d, i) => {
+    const v = d?.current?.european_aqi;
+    if (typeof v !== "number") return null;
+    const aqi = Math.round(v);
+    const status = v <= 40 ? "Aman" : v <= 60 ? "Waspada" : "Kritis";
+    return {
+      id: `aqi-${i}`, cat: "udara", status, lat: +lats[i], lng: +lngs[i], aqi,
+      name: `Kualitas udara (AQI ${aqi})`,
+      desc: `Perkiraan model Open-Meteo (European AQI ${aqi}) untuk area ini, bukan hasil sensor resmi. ${status === "Aman" ? "Udara tergolong baik." : status === "Waspada" ? "Kelompok sensitif sebaiknya berhati-hati dan memakai masker." : "Udara tidak sehat. Kurangi aktivitas di luar ruangan dan pakai masker."}`,
+      real: "Open-Meteo",
+    };
+  }).filter(Boolean);
+}
+
+// Memuat data nyata setiap peta selesai digeser (ditunda sebentar agar hemat permintaan)
+function LiveLayer({ onData, onState }) {
+  const map = useMap();
+  const timer = useRef(null);
+  const ctrl = useRef(null);
+  const cache = useRef(new Map());
+  const load = useCallback(() => {
+    const size = map.getSize();
+    if (!size.x || !size.y) return; // peta masih tersembunyi
+    if (map.getZoom() < MIN_LIVE_ZOOM) { ctrl.current?.abort(); onData([]); onState("zoom"); return; }
+    const b = map.getBounds();
+    const s = b.getSouth(), w = b.getWest(), n = b.getNorth(), e = b.getEast();
+    const key = [s, w, n, e].map((v) => v.toFixed(2)).join(",");
+    const hit = cache.current.get(key);
+    if (hit && Date.now() - hit.t < LIVE_TTL) { onData(hit.pts); onState("ready"); return; }
+    ctrl.current?.abort();
+    const c = new AbortController();
+    ctrl.current = c;
+    onState("loading");
+    Promise.allSettled([fetchOsm(s, w, n, e, c.signal), fetchAqiGrid(s, w, n, e, c.signal)]).then(([o, a]) => {
+      if (c.signal.aborted) return;
+      if (o.status === "rejected" && a.status === "rejected") { onState("error"); return; }
+      const pts = [...(o.status === "fulfilled" ? o.value : []), ...(a.status === "fulfilled" ? a.value : [])];
+      if (cache.current.size > 12) cache.current.clear();
+      if (o.status === "fulfilled" && a.status === "fulfilled") cache.current.set(key, { t: Date.now(), pts });
+      onData(pts);
+      onState(o.status === "rejected" || a.status === "rejected" ? "partial" : "ready");
+    });
+  }, [map, onData, onState]);
+  useEffect(() => { load(); }, [load]);
+  useMapEvents({ moveend: () => { clearTimeout(timer.current); timer.current = setTimeout(load, 600); } });
+  useEffect(() => () => { clearTimeout(timer.current); ctrl.current?.abort(); }, []);
   return null;
 }
 
@@ -518,13 +584,21 @@ function MapSync({ active, userPos }) {
   return null;
 }
 
+const LOAD_TEXT = {
+  loading: "Memuat data nyata di area ini…",
+  zoom: "Perbesar peta sedikit agar data nyata di area ini dimuat.",
+  error: "Data nyata belum bisa dimuat. Periksa koneksi internet, lalu geser peta untuk mencoba lagi.",
+  partial: "Sebagian data belum bisa dimuat. Geser peta untuk mencoba lagi.",
+  ready: "",
+};
+
 function EcoMap({ active, userPos }) {
   const [cat, setCat] = useState("all");
-  const points = useMemo(() => (cat === "all" ? GEO_POINTS : GEO_POINTS.filter((p) => p.cat === cat)), [cat]);
-  const [sim, setSim] = useState([]);
-  const simShown = useMemo(() => (cat === "all" ? sim : sim.filter((p) => p.cat === cat)), [sim, cat]);
-  const allShown = useMemo(() => [...points, ...simShown], [points, simShown]);
-  const count = (k) => (k === "all" ? GEO_POINTS.length + sim.length : GEO_POINTS.filter((p) => p.cat === k).length + sim.filter((p) => p.cat === k).length);
+  const [live, setLive] = useState([]);
+  const [load, setLoad] = useState("loading");
+  const shown = useMemo(() => (cat === "all" ? live : live.filter((p) => p.cat === cat)), [live, cat]);
+  const count = (k) => (k === "all" ? live.length : live.filter((p) => p.cat === k).length);
+  const udara = useMemo(() => live.filter((p) => p.cat === "udara"), [live]);
   return (
     <div className="space-y-4">
       <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
@@ -545,31 +619,21 @@ function EcoMap({ active, userPos }) {
         <MapContainer center={userPos ? [userPos.lat, userPos.lng] : DEFAULT_CENTER} zoom={userPos ? USER_ZOOM : DEFAULT_ZOOM} scrollWheelZoom={false} className="h-[26rem] w-full">
           <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
           <MapSync active={active} userPos={userPos} />
-          <SimPoints onChange={setSim} />
+          <LiveLayer onData={setLive} onState={setLoad} />
           {userPos && (
             <Marker position={[userPos.lat, userPos.lng]} icon={USER_ICON}>
               <Popup><div className="text-sm font-extrabold text-slate-900">Lokasi Anda</div></Popup>
             </Marker>
           )}
-          {points.map((p) => (
-            <Marker key={p.id} position={[p.lat, p.lng]} icon={PIN_ICONS[p.status]}>
+          {shown.map((p) => (
+            <Marker key={p.id} position={[p.lat, p.lng]} icon={pinIcon(p)}>
               <Popup>
                 <div className="min-w-[200px]">
                   <div className="text-sm font-extrabold text-slate-900">{p.name}</div>
-                  <span className="mt-1.5 inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white" style={{ background: STATUS_COLOR[p.status] }}>{p.status}</span>
-                  <div className="mt-2 text-xs leading-relaxed text-slate-600">{p.desc}</div>
-                </div>
-              </Popup>
-            </Marker>
-          ))}
-          {simShown.map((p) => (
-            <Marker key={p.id} position={[p.lat, p.lng]} icon={SIM_ICONS[p.status]}>
-              <Popup>
-                <div className="min-w-[200px]">
-                  <div className="text-sm font-extrabold text-slate-900">{p.name}</div>
-                  <div className="mt-1.5 flex gap-1.5">
-                    <span className="inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white" style={{ background: STATUS_COLOR[p.status] }}>{p.status}</span>
-                    <span className="inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">Titik simulasi</span>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    <span className="inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white" style={{ background: CAT_META[p.cat].color }}>{CAT_META[p.cat].label}</span>
+                    {p.status && <span className="inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white" style={{ background: STATUS_COLOR[p.status] }}>{p.status}</span>}
+                    <span className="inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">Data nyata · {p.real}</span>
                   </div>
                   <div className="mt-2 text-xs leading-relaxed text-slate-600">{p.desc}</div>
                 </div>
@@ -579,15 +643,36 @@ function EcoMap({ active, userPos }) {
         </MapContainer>
       </div>
 
+      {LOAD_TEXT[load] && (
+        <p role="status" aria-live="polite" className="px-2 text-center text-xs font-semibold text-slate-500">{LOAD_TEXT[load]}</p>
+      )}
+
       <Card className="!p-4">
-        <div className="flex flex-wrap gap-2">
+        <p className="text-xs font-extrabold text-slate-900">Cara membaca penanda</p>
+        <div className="mt-3 grid grid-cols-2 gap-2.5">
+          {[
+            { cat: "udara", status: "Aman", t: "Udara", d: "Bening, cincin warna = kualitas udara" },
+            { cat: "air", status: null, t: "Air", d: "Biru: sungai dan badan air" },
+            { cat: "hutan", status: null, t: "Hutan", d: "Pohon hijau: tutupan hutan" },
+            { cat: "limbah", status: null, t: "Limbah", d: "Kuning tua: TPA dan tempat sampah" },
+          ].map((x) => (
+            <div key={x.cat} className="flex items-center gap-2.5 rounded-[1.25rem] bg-slate-50 p-2.5">
+              <span className="shrink-0" dangerouslySetInnerHTML={{ __html: pinIcon(x) .options.html }} />
+              <span className="min-w-0">
+                <span className="block text-xs font-extrabold text-slate-900">{x.t}</span>
+                <span className="block text-[10px] leading-snug text-slate-500">{x.d}</span>
+              </span>
+            </div>
+          ))}
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
           {Object.entries(STATUS_COLOR).map(([k, c]) => (
             <span key={k} className="inline-flex items-center gap-1.5 rounded-full bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700">
-              <span className="h-2.5 w-2.5 rounded-full" style={{ background: c }} /> {k} · {allShown.filter((p) => p.status === k).length}
+              <span className="h-2.5 w-2.5 rounded-full" style={{ background: c }} /> Udara {k} · {udara.filter((p) => p.status === k).length}
             </span>
           ))}
         </div>
-        <p className="mt-3 text-[11px] leading-relaxed text-slate-500">Ketuk penanda untuk melihat detail lokasi. Titik dan status pada peta ini adalah simulasi edukatif untuk Tapanuli Utara dan beberapa kota besar (Jakarta, Medan, Bandung, Surabaya), dengan koordinat perkiraan. Belum terhubung ke sensor atau instansi resmi. Penanda bercincin kosong adalah titik simulasi yang dibangkitkan otomatis (3 sampai 5 titik) di sekitar area yang sedang kamu lihat, dan diganti setiap peta digeser.</p>
+        <p className="mt-3 text-[11px] leading-relaxed text-slate-500">Semua penanda berasal dari data nyata di area yang sedang kamu lihat dan diperbarui saat peta digeser. Lokasi hutan, air, dan limbah dari OpenStreetMap. Kualitas udara dari perkiraan model Open-Meteo (bukan sensor resmi). Kondisi atau kualitas hutan, air, dan limbah belum diukur, jadi tidak diberi status. Untuk kehilangan hutan di Sumatera Utara, lihat <a href="https://hutansumut.org/peta.html" target="_blank" rel="noopener noreferrer" className="font-bold underline" style={{ color: EMERALD }}>Peta Hutan Sumut</a>.</p>
       </Card>
     </div>
   );
@@ -1101,7 +1186,9 @@ function AboutSheet({ onClose }) {
             <p>Semua angka adalah estimasi edukatif untuk menumbuhkan kesadaran, bukan audit karbon. Faktor emisi memakai rata-rata yang lazim dipakai: kisaran emisi listrik dan transportasi dari rujukan umum seperti IPCC dan IEA. Hasil nyata berbeda untuk tiap orang.</p>
             <p className="mt-2">Data cuaca dan kualitas udara berasal dari Open-Meteo.com (lisensi CC BY 4.0). Angkanya hasil model, bukan sensor resmi. Nama tempat berasal dari OpenStreetMap (Nominatim), © kontributor OpenStreetMap. Koordinat lokasimu dikirim ke Open-Meteo dan OpenStreetMap hanya untuk cuaca dan nama tempat.</p>
             <h3 className="mt-4 font-extrabold text-slate-900">Pemrosesan Lokal</h3>
-            <p>Skor risiko kesehatan dihitung di perangkatmu dari data Open-Meteo. Skornya indikatif untuk edukasi, bukan diagnosis medis. Titik pada Peta Ekologi adalah simulasi edukatif wilayah Tapanuli Utara, bukan data sensor.</p>
+            <p>Skor risiko kesehatan dihitung di perangkatmu dari data Open-Meteo. Skornya indikatif untuk edukasi, bukan diagnosis medis.</p>
+            <h3 className="mt-4 font-extrabold text-slate-900">Peta Ekologi</h3>
+            <p>Lokasi hutan, air, dan limbah pada peta berasal dari data nyata OpenStreetMap (Overpass API), dan titik udara dari perkiraan model Open-Meteo. Kondisi atau kualitas hutan, air, dan limbah belum diukur oleh MyWORLD, jadi tidak diberi status. Batas area peta yang sedang kamu lihat dikirim ke Overpass API dan Open-Meteo untuk memuat titik, tanpa data pribadi lain.</p>
             <h3 className="mt-4 font-extrabold text-slate-900">Notifikasi</h3>
             <p>Peringatan cuaca, kualitas udara, dan runtunan misi dihitung di perangkatmu dari data Open-Meteo dan catatan misi. Notifikasi peramban hanya aktif bila kamu mengizinkannya dan hanya muncul saat MyWORLD terbuka.</p>
             <h3 className="mt-4 font-extrabold text-slate-900">Pintasan</h3>
