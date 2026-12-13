@@ -418,7 +418,7 @@ const MISSIONS = [
   { id: 6, t: "Berjalan kaki atau naik angkutan umum", d: "Satu perjalanan tanpa kendaraan pribadi", p: 15, icon: Bike },
 ];
 
-/* ---------- TAB 4: PETA EKOLOGI (Data Dummy Simulasi: Bentuk = Kategori, Warna & Ekspresi = Kondisi) ---------- */
+/* ---------- TAB 4: PETA EKOLOGI (Data Dummy Simulasi: Ikon Natural = Kategori, Warna = Kondisi) ---------- */
 const CATS = {
   udara: { label: "Udara", icon: Wind, metric: "AQI" },
   air: { label: "Air", icon: Droplets, metric: "Kualitas air" },
@@ -449,46 +449,51 @@ const DUMMY = [
 
 const iconCache = {};
 
-// Bentuk ikon = jenis objek
-const SHAPES = {
-  udara: {
-    faceY: 21.5,
-    svg: '<path d="M13 29a6 6 0 0 1 1-11.9 8.5 8.5 0 0 1 16-1 6.5 6.5 0 0 1 1 12.9z" fill="#fff"/><path d="M14 33h10M28 33h3" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>',
-  },
-  air: {
-    faceY: 24,
-    svg: '<path d="M22 6C22 6 11 18.500 11 25a11 10.500 0 0 0 22 0C33 18.500 22 6 22 6z" fill="#fff"/>',
-  },
-  hutan: {
-    faceY: 19,
-    svg: '<rect x="19.5" y="26" width="5" height="9" rx="2.500" fill="#fff"/><circle cx="16" cy="21" r="7.500" fill="#fff"/><circle cx="28" cy="21" r="7.500" fill="#fff"/><circle cx="22" cy="15" r="8.500" fill="#fff"/><circle cx="22" cy="22" r="8" fill="#fff"/>',
-  },
-  limbah: {
-    faceY: 22,
-    svg: '<rect x="18" y="7" width="8" height="5" rx="2" fill="#fff"/><rect x="10.500" y="10.500" width="23" height="4.500" rx="2.200" fill="#fff"/><path d="M13 17h18l-1.500 15a3 3 0 0 1-3 2.700h-9a3 3 0 0 1-3-2.700z" fill="#fff"/>',
-  },
-};
-
-// Ekspresi wajah = kondisi
-function face(status, y, color) {
-  const mouth =
-    status === "Sehat" ? `M18.500 ${y + 3.5}q3.500 4 7 0`
-    : status === "Waspada" ? `M19 ${y + 5}h6`
-    : `M18.500 ${y + 6.5}q3.500-4 7 0`;
-  return `<circle cx="18" cy="${y}" r="1.800" fill="${color}"/><circle cx="26" cy="${y}" r="1.800" fill="${color}"/><path d="${mouth}" fill="none" stroke="${color}" stroke-width="1.900" stroke-linecap="round"/>`;
+// Siluet organik natural di dalam pin (viewBox 0 0 36 44, pusat lingkaran di 18, 17)
+function naturalGlyph(cat, color) {
+  if (cat === "hutan") {
+    // Pohon pinus bertingkat alami dengan lengkung dahan halus
+    return `
+      <path d="M18 8.2 L13.4 14.3 Q18 13.3 22.6 14.3 Z" fill="#fff" stroke="#fff" stroke-width="0.6" stroke-linejoin="round"/>
+      <path d="M18 12 L11.8 18.8 Q18 17.6 24.2 18.8 Z" fill="#fff" stroke="#fff" stroke-width="0.6" stroke-linejoin="round"/>
+      <path d="M18 15.8 L10.3 23.1 Q18 21.7 25.7 23.1 Z" fill="#fff" stroke="#fff" stroke-width="0.6" stroke-linejoin="round"/>
+      <rect x="16.7" y="22.3" width="2.6" height="3.6" rx="1.1" fill="#fff"/>
+    `;
+  }
+  if (cat === "air") {
+    // Tetesan air mulus dengan kilau cahaya lengkung
+    return `
+      <path d="M18 8.4 C18 8.4 11.6 15.6 11.6 19.9 A6.4 6.4 0 0 0 24.4 19.9 C24.4 15.6 18 8.4 18 8.4 Z" fill="#fff"/>
+      <path d="M14.7 19.4 A3.2 3.2 0 0 0 17.4 22.7" fill="none" stroke="${color}" stroke-width="1.5" stroke-linecap="round"/>
+    `;
+  }
+  if (cat === "udara") {
+    // Hembusan angin mengalir organik
+    return `
+      <path d="M10.5 14 Q14.5 12.1 18.5 14 T25.5 13.1" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+      <path d="M9.6 17.5 Q14.5 15.7 19.5 17.5 T26.4 16.7" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+      <path d="M11.6 21 Q15.5 19.5 19.5 21 T24.5 20.4" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+    `;
+  }
+  // Limbah: wadah melengkung halus tanpa sudut kotak kaku
+  return `
+    <path d="M15.4 11.4 C15.4 9.7 20.6 9.7 20.6 11.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>
+    <path d="M11.5 12.5 Q18 11.5 24.5 12.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+    <path d="M12.9 14.5 Q18 13.9 23.1 14.5 L21.9 23.1 C21.7 24.5 20.7 25.2 19.3 25.2 H16.7 C15.3 25.2 14.3 24.5 14.1 23.1 Z" fill="#fff"/>
+    <path d="M16.2 17.2 L16.5 22.2 M19.8 17.2 L19.5 22.2" stroke="${color}" stroke-width="1.4" stroke-linecap="round"/>
+  `;
 }
 
 function pinIcon(cat, status) {
   const key = `${cat}-${status}`;
   if (!iconCache[key]) {
     const color = STATUS[status];
-    const { svg, faceY } = SHAPES[cat];
     iconCache[key] = L.divIcon({
       className: "",
-      html: `<svg width="40" height="48" viewBox="0 0 44 52" style="display:block;overflow:visible;filter:drop-shadow(0 4px 4px rgba(16,24,40,.3))"><path d="M22 51C22 51 2 35 2 21a20 20 0 0 1 40 0c0 14-20 30-20 30z" fill="${color}" stroke="#fff" stroke-width="2.500"/>${svg}${face(status, faceY, color)}</svg>`,
-      iconSize: [40, 48],
-      iconAnchor: [20, 47],
-      popupAnchor: [0, -44],
+      html: `<svg width="32" height="40" viewBox="0 0 36 44" style="display:block;overflow:visible;filter:drop-shadow(0 3px 4px rgba(16,24,40,.28))"><path d="M18 42 C18 42 3 27.5 3 17 A15 15 0 1 1 33 17 C33 27.5 18 42 18 42 Z" fill="${color}" stroke="#fff" stroke-width="2.2"/>${naturalGlyph(cat, color)}</svg>`,
+      iconSize: [32, 40],
+      iconAnchor: [16, 39],
+      popupAnchor: [0, -36],
     });
   }
   return iconCache[key];
@@ -496,8 +501,8 @@ function pinIcon(cat, status) {
 
 const USER_ICON = L.divIcon({
   className: "",
-  html: '<span style="display:block;width:18px;height:18px;border-radius:9999px;background:#2563EB;border:3px solid #fff;box-shadow:0 0 0 6px rgba(37,99,235,.2)"></span>',
-  iconSize: [18, 18], iconAnchor: [9, 9],
+  html: '<span style="display:block;width:16px;height:16px;border-radius:9999px;background:#2563EB;border:3px solid #fff;box-shadow:0 0 0 6px rgba(37,99,235,.2)"></span>',
+  iconSize: [16, 16], iconAnchor: [8, 8],
 });
 
 // Saat tab Peta dibuka, atur zoom agar semua titik terlihat
@@ -587,7 +592,7 @@ function EcoMap({ active, userPos }) {
 
       <div className="rounded-[2rem] bg-white p-4 shadow-[0_8px_30px_rgba(16,24,40,0.06)]">
         <p className="text-xs font-extrabold text-slate-900">Cara membaca penanda</p>
-        <p className="mt-1 text-[11px] text-slate-500">Bentuk ikon menunjukkan jenis objek; warna dan ekspresi wajah pada pin menunjukkan kondisinya.</p>
+        <p className="mt-1 text-[11px] text-slate-500">Bentuk ikon menunjukkan jenis objek, warna pin menunjukkan kondisinya.</p>
         <div className="mt-3 grid grid-cols-4 gap-2">
           {Object.entries(CATS).map(([k, { label, icon: Icon }]) => (
             <div key={k} className="flex flex-col items-center gap-1 rounded-[1.25rem] bg-slate-50 p-2.5 text-[11px] font-bold text-slate-700">
