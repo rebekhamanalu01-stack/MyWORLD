@@ -184,9 +184,9 @@ const ForecastCard = memo(function ForecastCard({ data }) {
   );
 });
 
-function GeoHealth({ geo, pos }) {
+function GeoHealth({ geo, pos, placeName }) {
   const { status, data, retry } = geo;
-  const place = DEMO_WEATHER ? DEMO_WEATHER.place : pos ? "lokasimu" : "Tarutung";
+  const place = DEMO_WEATHER ? DEMO_WEATHER.place : pos ? placeName || "lokasimu" : "Tarutung";
 
   if (status === "loading") return <Card className="!p-4"><p className="text-xs font-medium text-slate-500">Memuat radar kesehatan…</p></Card>;
   if (status === "error") return (
@@ -664,9 +664,8 @@ function stats(days) {
 }
 
 /* ---------- CUACA (Open-Meteo, tanpa API key) ---------- */
-// Cuaca dan kualitas udara berasal dari model Open-Meteo, bukan sensor resmi.
-// Tampilan tetap untuk demo/tangkapan layar. Ubah menjadi null agar kartu memakai data cuaca langsung.
-const DEMO_WEATHER = { place: "Sipahutar", data: { temp: 26, rain: 0, code: 0, uv: 6, aqi: 35 } };
+// Cuaca dan kualitas udara langsung dari model Open-Meteo (bukan sensor resmi).
+const DEMO_WEATHER = null;
 
 function useWeather(pos) {
   const lat = pos ? pos.lat : DEFAULT_CENTER[0];
@@ -756,9 +755,8 @@ function weatherAdvice(d, place) {
   return `Cuaca bersahabat di ${place}. Jemur pakaian di bawah matahari, berjalan kaki untuk jarak dekat, dan bawa tumbler sendiri.`;
 }
 
-function WeatherCard({ pos, onNavigate }) {
+function WeatherCard({ pos, placeName, onNavigate }) {
   const { status, data, retry } = useWeather(pos);
-  const placeName = usePlaceName(pos);
   if (status === "loading") return <Card className="!p-4"><p className="text-xs font-medium text-slate-500">Memuat cuaca…</p></Card>;
   if (status === "error") return (
     <Card className="!p-4">
@@ -1194,7 +1192,8 @@ export default function App() {
   }, [days, today]);
 
   const geo = useGeoData(userPos);
-  const place = DEMO_WEATHER ? DEMO_WEATHER.place : userPos ? "lokasimu" : "Tarutung";
+  const placeName = usePlaceName(userPos);
+  const place = DEMO_WEATHER ? DEMO_WEATHER.place : userPos ? placeName || "lokasimu" : "Tarutung";
   const alerts = useMemo(() => buildAlerts({ data: geo.data, place, streak, doneCount, msLeft, today }), [geo.data, place, streak, doneCount, msLeft, today]);
   const [np, setNp] = useState(loadNotif);
   const npRef = useRef(np);
@@ -1238,8 +1237,8 @@ export default function App() {
         <main>
           <div hidden={tab !== "home"} className="space-y-4">
             <TodayStrip grams={missionG} streak={streak} doneCount={doneCount} total={MISSIONS.length} onNavigate={setTab} />
-            <WeatherCard pos={userPos} onNavigate={setTab} />
-            <GeoTab geo={geo} pos={userPos} />
+            <WeatherCard pos={userPos} placeName={placeName} onNavigate={setTab} />
+            <GeoTab geo={geo} pos={userPos} placeName={placeName} />
           </div>
           <div hidden={tab !== "sim"}><SimulatorTab /></div>
           <div hidden={tab !== "map"}><MapTab active={tab === "map"} userPos={userPos} /></div>
