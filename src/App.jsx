@@ -1,16 +1,7 @@
-Perubahan pada kode di bawah disesuaikan dengan masukan dosen:
-
-* **Bentuk Ikon = Kategori, Warna Pin = Kondisi:** Setiap titik tetap memakai simbol masing-masing (**Tetes Air** untuk Air, **Pohon** untuk Hutan, **Angin** untuk Udara, **Tong Sampah** untuk Limbah), sedangkan warna latar pin langsung menunjukkan kondisinya (**Hijau** = Sehat/Aman, **Oranye** = Waspada, **Merah** = Buruk/Tercemar) sehingga saat tab **Semua** dibuka, kondisi tiap titik langsung terbaca tanpa perlu diklik satu per satu.
-* **100% Data Dummy Terstruktur:** Seluruh pemanggilan API peta (Overpass API & grid AQI) diganti menjadi 16 titik data dummy lengkap (4 Udara, 4 Air, 4 Hutan, 4 Limbah) yang tersebar di sekitar Tarutung, Sipoholon, Siatas Barita, dan Sipahutar (dan otomatis menyesuaikan jika GPS dibuka dari kota lain).
-* **Filter Kondisi & Legenda Visual:** Ditambahkan filter cepat berdasarkan kondisi (`Semua`, `Sehat`, `Waspada`, `Buruk`) serta pembaruan keterangan di bagian **Tentang** agar selaras dengan penggunaan data simulasi edukatif.
-
-Berikut kode lengkap `App.jsx` yang sudah diperbarui dan siap langsung ditempel:
-
-```jsx
 import React, { useState, useMemo, useEffect, useRef, useCallback, memo } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
-  Leaf, Info, Trash2, Check, Sprout, TreePine, ListChecks, Flame, MapPin, Wind, Layers,
+  Leaf, Info, Mail, Trash2, Check, Sprout, TreePine, ListChecks, RotateCcw, Flame, Award, MapPin, Wind, Waves, Layers,
   Car, Snowflake, Beef, Tv, ShoppingBag, Droplets, Bike, Sparkles, ShieldCheck,
   CloudRain, Sun, Cloud, Home, Thermometer, Clock, Bell, Moon
 } from "lucide-react";
@@ -19,10 +10,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
 const EMERALD = "#027A48";
-const DEFAULT_CENTER = [2.0031, 98.9640]; // Tarutung, Tapanuli Utara
-const DEFAULT_ZOOM = 12;
-const USER_ZOOM = 13;
-const DEMO_WEATHER = { place: "Sipahutar", data: { temp: 26, rain: 0, code: 0, uv: 6, aqi: 35 } };
+const DEFAULT_CENTER = [2.0031, 98.964]; // Tapanuli Utara
 
 /* ---------- helpers ---------- */
 function useAnimatedNumber(target, duration = 700) {
@@ -52,7 +40,22 @@ const Card = ({ className = "", children, ...rest }) => (
   </div>
 );
 
-/* ---------- LOGO: Bumi Tersenyum ---------- */
+/* Muncul dengan skala halus; murni kelas Tailwind + satu state */
+function PopIn({ className = "", style, children }) {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setOn(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
+  return (
+    <div style={style}
+      className={`transition duration-500 ease-out motion-reduce:transition-none ${on ? "scale-100 opacity-100" : "scale-50 opacity-0"} ${className}`}>
+      {children}
+    </div>
+  );
+}
+
+/* ---------- LOGO: Bumi Tersenyum (datar, ringan, tanpa filter/animasi) ---------- */
 const Logo = memo(function Logo({ size = 48 }) {
   return (
     <svg viewBox="0 0 48 48" width={size} height={size} role="img" aria-label="Logo MyWORLD">
@@ -257,6 +260,7 @@ const MODES = [
 function lerp(a, b, t) { return a + (b - a) * t; }
 
 function Tree({ health }) {
+  // health 0..1 → ukuran, warna, jumlah daun & buah
   const scale = lerp(0.5, 1, health);
   const hue = lerp(38, 152, health);
   const sat = lerp(45, 90, health);
@@ -415,207 +419,159 @@ const MISSIONS = [
   { id: 6, t: "Berjalan kaki atau naik angkutan umum", d: "Satu perjalanan tanpa kendaraan pribadi", p: 15, icon: Bike },
 ];
 
-/* ---------- TAB 4: PETA EKOLOGI (100% Data Dummy Edukatif + Ikon & Warna Status) ---------- */
-const GEO_CATS = [
-  { key: "all", label: "Semua", icon: Layers, color: "#027A48" },
-  { key: "udara", label: "Udara", icon: Wind, color: "#0EA5E9" },
-  { key: "air", label: "Air", icon: Droplets, color: "#2563EB" },
-  { key: "hutan", label: "Hutan", icon: TreePine, color: "#16A34A" },
-  { key: "limbah", label: "Limbah", icon: Trash2, color: "#D97706" },
-];
-
-const STATUS_META = {
-  Aman: { label: "Sehat / Aman", short: "Sehat", color: "#16A34A", pill: "bg-emerald-100 text-emerald-700" },
-  Waspada: { label: "Waspada", short: "Waspada", color: "#F97316", pill: "bg-amber-100 text-amber-700" },
-  Kritis: { label: "Buruk / Tercemar", short: "Buruk", color: "#DC2626", pill: "bg-rose-100 text-rose-700" },
+/* ---------- TAB 4: PETA EKOLOGI (Data Dummy Simulasi: Bentuk = Kategori, Warna = Kondisi) ---------- */
+const CATS = {
+  udara: { label: "Udara", icon: Wind, metric: "AQI" },
+  air: { label: "Air", icon: Droplets, metric: "Kualitas air" },
+  hutan: { label: "Hutan", icon: TreePine, metric: "Tutupan tajuk" },
+  limbah: { label: "Limbah", icon: Trash2, metric: "Kapasitas TPS" },
 };
+const STATUS = { Sehat: "#16A34A", Waspada: "#F97316", Buruk: "#DC2626" };
 
-const CAT_META = {
-  udara: { icon: Wind, label: "Udara" },
-  air: { icon: Droplets, label: "Air" },
-  hutan: { icon: TreePine, label: "Hutan" },
-  limbah: { icon: Trash2, label: "Limbah" },
-};
-
-// Data dummy lengkap untuk 4 kategori (Udara, Air, Hutan, Limbah) & 3 tingkat kondisi (Aman, Waspada, Kritis)
-const BASE_DUMMY_POINTS = [
-  // HUTAN
-  { id: "h-1", cat: "hutan", status: "Aman", dLat: 0.0184, dLng: 0.0080, name: "Hutan Lindung Dolok Martimbang", metric: "Tutupan tajuk 91% · Sehat", desc: "Kawasan hutan lindung di perbukitan Tarutung dengan vegetasi rapat dan sumber mata air terjaga." },
-  { id: "h-2", cat: "hutan", status: "Aman", dLat: -0.0146, dLng: 0.0190, name: "Kawasan Hutan Siatas Barita", metric: "Tutupan tajuk 86% · Sehat", desc: "Area resapan air dan hutan pinus alami dalam kondisi baik tanpa gangguan pembukaan lahan." },
-  { id: "h-3", cat: "hutan", status: "Waspada", dLat: 0.0490, dLng: -0.0130, name: "Lereng Hutan Sipoholon Utara", metric: "Tutupan berkurang · Waspada", desc: "Terdeteksi pembukaan lahan di tepi kawasan hutan; perlu penghijauan kembali untuk mencegah erosi." },
-  { id: "h-4", cat: "hutan", status: "Kritis", dLat: -0.0260, dLng: -0.0160, name: "Hutan Bukit Simpang Hutabarat", metric: "Lahan gundul · Buruk", desc: "Area bekas tebangan dan rawan longsor saat hujan deras; membutuhkan reboisasi segera." },
-
-  // AIR
-  { id: "a-1", cat: "air", status: "Aman", dLat: 0.0329, dLng: -0.0030, name: "Hulu Sungai Aek Sigeaon", metric: "pH 7,2 · Air jernih", desc: "Aliran hulu sungai masih jernih, tidak berbau, dan layak sebagai sumber air baku warga sekitar." },
-  { id: "a-2", cat: "air", status: "Aman", dLat: 0.0389, dLng: 0.0450, name: "Mata Air Pegunungan Sipahutar", metric: "pH 7,0 · Bersih", desc: "Sumber mata air alami terjaga kebersihannya dan terlindungi vegetasi sekitar." },
-  { id: "a-3", cat: "air", status: "Waspada", dLat: 0.0014, dLng: 0.0015, name: "Aliran Aek Sigeaon (Tengah Kota)", metric: "Kekeruhan sedang · Waspada", desc: "Mulai tercampur limbah domestik dan sedimen; perlu penyaringan sebelum digunakan." },
-  { id: "a-4", cat: "air", status: "Kritis", dLat: -0.0056, dLng: -0.0025, name: "Saluran Drainase Pasar Tarutung", metric: "Tercemar limbah · Buruk", desc: "Air keruh dan berbau akibat pembuangan limbah rumah tangga serta sampah plastik ke aliran air." },
-
-  // UDARA
-  { id: "u-1", cat: "udara", status: "Aman", dLat: 0.0079, dLng: 0.0245, name: "Kawasan Wisata Salib Kasih", metric: "AQI 22 · Udara bersih", desc: "Udara segar dikelilingi pepohonan pinus dengan kadar polutan sangat rendah." },
-  { id: "u-2", cat: "udara", status: "Aman", dLat: 0.0430, dLng: 0.0020, name: "Area Persawahan Sipoholon", metric: "AQI 26 · Baik", desc: "Sirkulasi udara terbuka dan bersih, aman untuk aktivitas luar ruangan sepanjang hari." },
-  { id: "u-3", cat: "udara", status: "Waspada", dLat: -0.0011, dLng: 0.0005, name: "Simpang Empat Pusat Tarutung", metric: "AQI 54 · Sedang", desc: "Kepadatan kendaraan pada jam sibuk meningkatkan debu jalanan; kelompok sensitif disarankan memakai masker." },
-  { id: "u-4", cat: "udara", status: "Kritis", dLat: -0.0091, dLng: -0.0060, name: "Terminal & Jalur Lintas Sumatera", metric: "AQI 78 · Buruk", desc: "Asap kendaraan berat dan pembakaran sampah di pinggir jalan menurunkan kualitas udara." },
-
-  // LIMBAH
-  { id: "l-1", cat: "limbah", status: "Aman", dLat: 0.0059, dLng: -0.0050, name: "Bank Sampah Induk Tarutung", metric: "Terkelola · Kapasitas 45%", desc: "Pemilahan sampah organik dan anorganik berjalan rutin dengan jadwal angkut teratur." },
-  { id: "l-2", cat: "limbah", status: "Aman", dLat: 0.0360, dLng: -0.0055, name: "TPS Terpadu Sipoholon", metric: "Terkelola · Bersih", desc: "Area penampungan sementara tertata rapi dan bebas tumpukan sampah liar." },
-  { id: "l-3", cat: "limbah", status: "Waspada", dLat: -0.0041, dLng: -0.0010, name: "TPS Pasar Tradisional Tarutung", metric: "Volume 80% · Waspada", desc: "Volume sampah meningkat setelah jam pasar; perlu pengangkutan sore hari agar tidak meluber." },
-  { id: "l-4", cat: "limbah", status: "Kritis", dLat: -0.0076, dLng: 0.0035, name: "Tumpukan Sampah Bantaran Sungai", metric: "Menumpuk · Buruk", desc: "Sampah rumah tangga menumpuk di tepi sungai dan berisiko mencemari air saat hujan." },
+// [kategori, status, geserLat, geserLng, nama, indikator, deskripsi]
+const DUMMY = [
+  ["udara", "Sehat", 0.012, -0.008, "Udara Alun-alun Tarutung", "32 (baik)", "Udara bersih. Cocok untuk berjalan kaki dan berolahraga."],
+  ["udara", "Waspada", -0.006, 0.014, "Udara Simpang Pasar Tarutung", "58 (sedang)", "Asap kendaraan meningkat saat jam ramai. Kelompok sensitif sebaiknya memakai masker."],
+  ["udara", "Buruk", -0.03, -0.018, "Udara Jalan Lintas Sipoholon", "118 (tidak sehat)", "Debu dan asap tinggi. Kurangi aktivitas luar ruangan dan pakai masker."],
+  ["udara", "Sehat", 0.038, 0.026, "Udara Perbukitan Siatas Barita", "24 (baik)", "Kawasan terbuka dengan sedikit sumber polusi."],
+  ["air", "Sehat", 0.026, -0.03, "Mata Air Sipoholon", "pH 7,2 · jernih", "Air jernih. Jaga sekitar mata air dari sampah dan deterjen."],
+  ["air", "Waspada", 0.004, 0.003, "Aliran Aek Sigeaon", "pH 6,3 · agak keruh", "Kekeruhan naik. Jangan diminum tanpa diolah."],
+  ["air", "Buruk", -0.022, 0.006, "Saluran Drainase Pasar", "pH 5,1 · tercemar", "Tercemar limbah rumah tangga. Hindari kontak langsung."],
+  ["air", "Sehat", -0.038, 0.032, "Sungai Kecil Adiankoting", "pH 7,0 · jernih", "Aliran bersih. Pertahankan vegetasi di tepi sungai."],
+  ["hutan", "Sehat", 0.016, 0.038, "Hutan Lindung Siatas Barita", "85%", "Tajuk rapat, membantu menyimpan air dan karbon."],
+  ["hutan", "Waspada", 0.034, -0.012, "Kebun Campur Sipoholon", "52%", "Tutupan mulai berkurang. Perlu penanaman sela."],
+  ["hutan", "Buruk", -0.014, -0.04, "Lahan Terbuka Perbukitan Barat", "18%", "Banyak lahan gundul, rawan erosi dan longsor."],
+  ["hutan", "Sehat", -0.04, -0.004, "Hutan Adiankoting", "79%", "Habitat masih terjaga. Hindari pembakaran lahan."],
+  ["limbah", "Sehat", 0.022, 0.014, "Bank Sampah Desa", "35% terisi", "Sampah dipilah. Bawa botol dan kardus bersih ke sini."],
+  ["limbah", "Waspada", -0.008, -0.022, "TPS Pasar Tarutung", "72% terisi", "Hampir penuh. Kurangi kemasan sekali pakai."],
+  ["limbah", "Buruk", -0.026, 0.028, "Tumpukan Sampah Tepi Jalan", "115% (meluap)", "Sampah meluap, menimbulkan bau dan mencemari air."],
+  ["limbah", "Waspada", 0.042, -0.038, "TPS Sipoholon", "68% terisi", "Perlu pengangkutan rutin dan pemilahan dari rumah."],
 ];
-
-const glyph = (Icon, color) => renderToStaticMarkup(<Icon size={18} color={color} strokeWidth={2.4} />);
-
-// Bentuk ikon menunjukkan jenis objek (air/hutan/udara/limbah), warna latar menunjukkan kondisinya (hijau/oranye/merah)
-function pinHtml(cat, status) {
-  const bg = STATUS_META[status]?.color || "#16A34A";
-  const Icon = CAT_META[cat].icon;
-  return `<span style="display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:9999px;background:${bg};border:3px solid #fff;box-shadow:0 3px 10px rgba(16,24,40,.34);">${glyph(Icon, "#fff")}</span>`;
-}
 
 const iconCache = {};
-function pinIcon(p) {
-  const key = `${p.cat}-${p.status}`;
-  if (iconCache[key]) return iconCache[key];
-  iconCache[key] = L.divIcon({
-    className: "",
-    html: pinHtml(p.cat, p.status),
-    iconSize: [36, 36],
-    iconAnchor: [18, 18],
-    popupAnchor: [0, -18],
-  });
+function pinIcon(cat, status) {
+  const key = `${cat}-${status}`;
+  if (!iconCache[key]) {
+    const Icon = CATS[cat].icon;
+    iconCache[key] = L.divIcon({
+      className: "",
+      html: `<span style="display:flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:9999px;background:${STATUS[status]};border:3px solid #fff;box-shadow:0 3px 10px rgba(16,24,40,.35)">${renderToStaticMarkup(<Icon size={18} color="#fff" strokeWidth={2.4} />)}</span>`,
+      iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -18],
+    });
+  }
   return iconCache[key];
 }
 
 const USER_ICON = L.divIcon({
   className: "",
-  html: '<span style="display:block;width:18px;height:18px;border-radius:9999px;background:#2563EB;border:3px solid #fff;box-shadow:0 0 0 6px rgba(37,99,235,.2),0 3px 10px rgba(16,24,40,.35)"></span>',
-  iconSize: [18, 18], iconAnchor: [9, 9], popupAnchor: [0, -12],
+  html: '<span style="display:block;width:18px;height:18px;border-radius:9999px;background:#2563EB;border:3px solid #fff;box-shadow:0 0 0 6px rgba(37,99,235,.2)"></span>',
+  iconSize: [18, 18], iconAnchor: [9, 9],
 });
 
-function MapSync({ active, center }) {
+// Saat tab Peta dibuka, atur zoom agar semua titik terlihat
+function FitPoints({ active, points }) {
   const map = useMap();
   useEffect(() => {
     if (!active) return;
     map.invalidateSize();
-    map.setView(center, DEFAULT_ZOOM);
-  }, [map, active, center]);
+    map.fitBounds(points.map((p) => [p.lat, p.lng]), { padding: [28, 28] });
+  }, [map, active, points]);
   return null;
+}
+
+function Chip({ on, color, onClick, children }) {
+  return (
+    <button onClick={onClick} aria-pressed={on}
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-bold shadow-[0_4px_14px_rgba(16,24,40,0.06)] ${on ? "text-white" : "bg-white text-slate-600"}`}
+      style={on ? { background: color } : undefined}>
+      {children}
+    </button>
+  );
 }
 
 function EcoMap({ active, userPos }) {
   const [cat, setCat] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
+  const [status, setStatus] = useState("all");
 
-  // Jika pengguna membuka dari luar Tapanuli Utara, geser koordinat dummy ke sekitar lokasi pengguna agar peta tetap terisi penuh
-  const { center, points } = useMemo(() => {
-    const isNearDefault = !userPos || (Math.abs(userPos.lat - DEFAULT_CENTER[0]) < 0.25 && Math.abs(userPos.lng - DEFAULT_CENTER[1]) < 0.25);
-    const baseLat = isNearDefault ? DEFAULT_CENTER[0] : userPos.lat;
-    const baseLng = isNearDefault ? DEFAULT_CENTER[1] : userPos.lng;
-    const pts = BASE_DUMMY_POINTS.map((p) => ({
-      ...p,
-      lat: +(baseLat + p.dLat).toFixed(5),
-      lng: +(baseLng + p.dLng).toFixed(5),
-      name: isNearDefault ? p.name : `${CAT_META[p.cat].label} · ${p.name.split(" ")[0]} Sekitar`,
+  const lat = userPos ? userPos.lat : DEFAULT_CENTER[0];
+  const lng = userPos ? userPos.lng : DEFAULT_CENTER[1];
+  const points = useMemo(() => {
+    // Nama Tapanuli hanya dipakai bila pengguna berada di sekitar Tarutung
+    const near = Math.abs(lat - DEFAULT_CENTER[0]) < 0.2 && Math.abs(lng - DEFAULT_CENTER[1]) < 0.2;
+    return DUMMY.map(([c, s, dLat, dLng, name, value, desc], i) => ({
+      id: i, cat: c, status: s, value, desc, lat: lat + dLat, lng: lng + dLng,
+      name: near ? name : `Titik ${CATS[c].label} ${(i % 4) + 1} di sekitarmu`,
     }));
-    return { center: [baseLat, baseLng], points: pts };
-  }, [userPos]);
+  }, [lat, lng]);
 
-  const byCat = useMemo(() => (cat === "all" ? points : points.filter((p) => p.cat === cat)), [points, cat]);
-  const shown = useMemo(() => (statusFilter === "all" ? byCat : byCat.filter((p) => p.status === statusFilter)), [byCat, statusFilter]);
-  const countCat = (k) => (k === "all" ? points.length : points.filter((p) => p.cat === k).length);
+  const match = (p, c, s) => (c === "all" || p.cat === c) && (s === "all" || p.status === s);
+  const shown = points.filter((p) => match(p, cat, status));
 
   return (
     <div className="space-y-4">
-      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {GEO_CATS.map(({ key, label, icon: Icon, color }) => {
-          const on = cat === key;
-          return (
-            <button key={key} onClick={() => setCat(key)} aria-pressed={on}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-bold shadow-[0_4px_14px_rgba(16,24,40,0.06)] transition-colors ${on ? "text-white" : "bg-white text-slate-600"}`}
-              style={on ? { background: color } : undefined}>
-              <Icon size={14} color={on ? "#fff" : color} /> {label}
-              <span className={`rounded-full px-1.5 text-[10px] ${on ? "bg-white/20" : "bg-slate-100 text-slate-500"}`}>{countCat(key)}</span>
-            </button>
-          );
-        })}
+      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        {[["all", "Semua", Layers], ...Object.entries(CATS).map(([k, v]) => [k, v.label, v.icon])].map(([k, label, Icon]) => (
+          <Chip key={k} on={cat === k} color="#334155" onClick={() => setCat(k)}>
+            <Icon size={14} /> {label} {points.filter((p) => match(p, k, status)).length}
+          </Chip>
+        ))}
+      </div>
+      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        {["all", ...Object.keys(STATUS)].map((k) => (
+          <Chip key={k} on={status === k} color={STATUS[k] || "#334155"} onClick={() => setStatus(k)}>
+            {STATUS[k] && <span className="h-2.5 w-2.5 rounded-full border border-white" style={{ background: STATUS[k] }} />}
+            {k === "all" ? "Semua kondisi" : k} {points.filter((p) => match(p, cat, k)).length}
+          </Chip>
+        ))}
       </div>
 
       <div className="isolate overflow-hidden rounded-[2rem] bg-white shadow-[0_8px_30px_rgba(16,24,40,0.06)] [&_.leaflet-popup-content-wrapper]:rounded-[1.5rem] [&_.leaflet-popup-content-wrapper]:shadow-[0_8px_30px_rgba(16,24,40,0.18)] [&_.leaflet-popup-content]:m-4">
-        <MapContainer center={center} zoom={DEFAULT_ZOOM} scrollWheelZoom={false} className="h-[26rem] w-full">
+        <MapContainer center={[lat, lng]} zoom={12} scrollWheelZoom={false} className="h-[26rem] w-full">
           <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-          <MapSync active={active} center={center} />
+          <FitPoints active={active} points={points} />
           {userPos && (
-            <Marker position={[userPos.lat, userPos.lng]} icon={USER_ICON}>
+            <Marker position={[lat, lng]} icon={USER_ICON}>
               <Popup><div className="text-sm font-extrabold text-slate-900">Lokasi Anda</div></Popup>
             </Marker>
           )}
-          {shown.map((p) => {
-            const st = STATUS_META[p.status];
-            return (
-              <Marker key={p.id} position={[p.lat, p.lng]} icon={pinIcon(p)}>
-                <Popup>
-                  <div className="min-w-[210px]">
-                    <div className="text-sm font-extrabold text-slate-900">{p.name}</div>
-                    <div className="mt-1.5 flex flex-wrap gap-1.5">
-                      <span className="inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">{CAT_META[p.cat].label}</span>
-                      <span className="inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white" style={{ background: st.color }}>{st.label}</span>
-                    </div>
-                    <div className="mt-2 text-xs font-extrabold text-slate-800">{p.metric}</div>
-                    <div className="mt-1 text-xs leading-relaxed text-slate-600">{p.desc}</div>
-                    <div className="mt-2 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">Data simulasi edukatif</div>
+          {shown.map((p) => (
+            <Marker key={p.id} position={[p.lat, p.lng]} icon={pinIcon(p.cat, p.status)} title={`${CATS[p.cat].label}: ${p.status}`}>
+              <Popup>
+                <div className="min-w-[200px]">
+                  <div className="text-sm font-extrabold text-slate-900">{p.name}</div>
+                  <div className="mt-1.5 flex gap-1.5">
+                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">{CATS[p.cat].label}</span>
+                    <span className="rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white" style={{ background: STATUS[p.status] }}>{p.status}</span>
                   </div>
-                </Popup>
-              </Marker>
-            );
-          })}
+                  <div className="mt-2 text-xs font-bold text-slate-800">{CATS[p.cat].metric}: {p.value}</div>
+                  <div className="mt-1 text-xs leading-relaxed text-slate-600">{p.desc}</div>
+                  <div className="mt-2 text-[10px] font-semibold text-slate-400">Data simulasi edukatif</div>
+                </div>
+              </Popup>
+            </Marker>
+          ))}
         </MapContainer>
       </div>
 
-      <Card className="!p-4">
-        <p className="text-xs font-extrabold text-slate-900">Cara membaca penanda (Bentuk = Jenis, Warna = Kondisi)</p>
-        <div className="mt-3 grid grid-cols-2 gap-2.5">
-          {[
-            { cat: "air", status: "Aman", t: "Air", d: "Tetes air: sungai & mata air" },
-            { cat: "hutan", status: "Aman", t: "Hutan", d: "Pohon: tutupan hutan & bukit" },
-            { cat: "udara", status: "Waspada", t: "Udara", d: "Angin: kualitas udara kawasan" },
-            { cat: "limbah", status: "Kritis", t: "Limbah", d: "Tong sampah: TPS & timbulan" },
-          ].map((x) => (
-            <div key={x.cat} className="flex items-center gap-2.5 rounded-[1.25rem] bg-slate-50 p-2.5">
-              <span className="shrink-0" dangerouslySetInnerHTML={{ __html: pinHtml(x.cat, x.status) }} />
-              <span className="min-w-0">
-                <span className="block text-xs font-extrabold text-slate-900">{x.t}</span>
-                <span className="block text-[10px] leading-snug text-slate-500">{x.d}</span>
-              </span>
+      <div className="rounded-[2rem] bg-white p-4 shadow-[0_8px_30px_rgba(16,24,40,0.06)]">
+        <p className="text-xs font-extrabold text-slate-900">Cara membaca penanda</p>
+        <p className="mt-1 text-[11px] text-slate-500">Bentuk ikon menunjukkan jenis objek, warna pin menunjukkan kondisinya.</p>
+        <div className="mt-3 grid grid-cols-4 gap-2">
+          {Object.entries(CATS).map(([k, { label, icon: Icon }]) => (
+            <div key={k} className="flex flex-col items-center gap-1 rounded-[1.25rem] bg-slate-50 p-2.5 text-[11px] font-bold text-slate-700">
+              <Icon size={20} /> {label}
             </div>
           ))}
         </div>
-
-        <div className="mt-3 flex flex-wrap gap-2">
-          <button
-            onClick={() => setStatusFilter("all")}
-            className={`rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${statusFilter === "all" ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600"}`}>
-            Semua kondisi · {byCat.length}
-          </button>
-          {Object.entries(STATUS_META).map(([k, meta]) => {
-            const on = statusFilter === k;
-            const n = byCat.filter((p) => p.status === k).length;
-            return (
-              <button
-                key={k}
-                onClick={() => setStatusFilter(on ? "all" : k)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-all ${on ? "text-white shadow-sm" : "bg-slate-50 text-slate-700"}`}
-                style={on ? { background: meta.color } : undefined}>
-                <span className="h-2.5 w-2.5 rounded-full" style={{ background: on ? "#fff" : meta.color }} /> {meta.label} · {n}
-              </button>
-            );
-          })}
+        <div className="mt-3 space-y-1.5">
+          {[["Sehat", "aman atau bersih"], ["Waspada", "kondisi sedang"], ["Buruk", "tercemar atau kritis"]].map(([k, d]) => (
+            <p key={k} className="flex items-center gap-2 text-xs text-slate-600">
+              <span className="h-3 w-3 rounded-full" style={{ background: STATUS[k] }} /> <b>{k}</b> {d}
+            </p>
+          ))}
         </div>
-
-        <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
-          Seluruh titik kondisi udara, air, hutan, dan limbah pada peta ini menggunakan data dummy simulasi karena belum tersedia jaringan sensor resmi di tiap titik. Untuk pantauan tutupan hutan Sumatera Utara, lihat <a href="https://hutansumut.org/peta.html" target="_blank" rel="noopener noreferrer" className="font-bold underline" style={{ color: EMERALD }}>Peta Hutan Sumut</a>.
-        </p>
-      </Card>
+        <p className="mt-3 text-[11px] leading-relaxed text-slate-500">Semua titik adalah data simulasi untuk edukasi, bukan hasil pengukuran atau sensor resmi.</p>
+      </div>
     </div>
   );
 }
@@ -627,10 +583,11 @@ const LEVELS = [
   { at: 300, name: "Pohon rimbun" },
   { at: 500, name: "Hutan kecil" },
 ];
-const IMPACT_G = { 1: 30, 2: 90, 3: 150, 4: 0, 5: 60, 6: 200 };
+const IMPACT_G = { 1: 30, 2: 90, 3: 150, 4: 0, 5: 60, 6: 200 }; // estimasi edukatif g CO2e per misi
 const DAYS_KEY = "myworld_days_v1";
 const dayKey = (d = new Date()) => d.toLocaleDateString("sv-SE");
 
+// Jam hidup: hari berganti otomatis (tengah malam, saat tab dibuka lagi, saat fokus kembali)
 function useClock() {
   const calc = () => {
     const n = new Date();
@@ -670,6 +627,10 @@ function stats(days) {
 }
 
 /* ---------- CUACA (Open-Meteo, tanpa API key) ---------- */
+// Cuaca dan kualitas udara berasal dari model Open-Meteo, bukan sensor resmi.
+// Tampilan tetap untuk demo/tangkapan layar. Ubah menjadi null agar kartu memakai data cuaca langsung.
+const DEMO_WEATHER = { place: "Sipahutar", data: { temp: 26, rain: 0, code: 0, uv: 6, aqi: 35 } };
+
 function useWeather(pos) {
   const lat = pos ? pos.lat : DEFAULT_CENTER[0];
   const lng = pos ? pos.lng : DEFAULT_CENTER[1];
@@ -694,7 +655,7 @@ function useWeather(pos) {
   return { ...w, retry };
 }
 
-/* ---------- NAMA TEMPAT (Nominatim / OpenStreetMap) ---------- */
+/* ---------- NAMA TEMPAT (Nominatim / OpenStreetMap), di-cache agar hemat permintaan ---------- */
 const PLACE_KEY = "myworld_place_v1";
 function readPlaceCache() {
   try { return JSON.parse(localStorage.getItem(PLACE_KEY)) || {}; } catch (e) { return {}; }
@@ -706,7 +667,7 @@ function usePlaceName(pos) {
   useEffect(() => {
     if (DEMO_WEATHER) { setName(DEMO_WEATHER.place); return; }
     if (lat === null || lng === null) { setName(null); return; }
-    const key = `${lat.toFixed(3)},${lng.toFixed(3)}`;
+    const key = `${lat.toFixed(3)},${lng.toFixed(3)}`; // ketelitian ±110 m
     const cached = readPlaceCache()[key];
     if (cached) { setName(cached); return; }
     const ctrl = new AbortController();
@@ -724,7 +685,7 @@ function usePlaceName(pos) {
           localStorage.setItem(PLACE_KEY, JSON.stringify(c));
         } catch (e) { /* abaikan */ }
       })
-      .catch(() => { /* abaikan */ });
+      .catch(() => { /* gagal: tetap memakai "lokasimu" */ });
     return () => ctrl.abort();
   }, [lat, lng]);
   return name;
@@ -745,6 +706,7 @@ function weatherLabel(d) {
   return isRainy(d) ? "Hujan" : "Berawan";
 }
 
+// Satu kalimat saran, menyesuaikan cuaca di lokasi saat ini
 function weatherAdvice(d, place) {
   if (d.aqi !== null && d.aqi > 100)
     return `Udara kurang sehat di ${place}. Kurangi motor untuk jarak dekat, jangan bakar sampah, dan pakai masker bila perlu keluar.`;
@@ -1091,48 +1053,52 @@ const AppHeader = memo(function AppHeader({ title, grams, pct, unread, onBell })
 
 const TabBar = memo(function TabBar({ tab, onChange }) {
   return (
-    <nav className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-md rounded-full border border-white/70 bg-white/70 p-2 shadow-[0_12px_40px_rgba(16,24,40,0.14)] backdrop-blur-xl">
-      <div className="grid grid-cols-4 gap-1">
-        {TABS.map(({ key, label, icon: Icon, color }, i) => {
-          const on = tab === key;
-          return (
-            <button key={key} onClick={() => onChange(key)} aria-current={on ? "page" : undefined} title={`${label} (tekan ${i + 1})`} aria-keyshortcuts={String(i + 1)}
-              className="flex flex-col items-center gap-1 rounded-full py-2.5 transition-all"
-              style={{ background: on ? color : "transparent", boxShadow: on ? `0 6px 16px ${color}55` : "none" }}>
-              <Icon size={21} color={on ? "#fff" : "#667085"} strokeWidth={on ? 2.4 : 2} />
-              <span className={`text-[11px] font-bold ${on ? "text-white" : "text-slate-500"}`}>{label}</span>
-            </button>
-          );
-        })}
-      </div>
-    </nav>
+      <nav className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-md rounded-full border border-white/70 bg-white/70 p-2 shadow-[0_12px_40px_rgba(16,24,40,0.14)] backdrop-blur-xl">
+        <div className="grid grid-cols-4 gap-1">
+          {TABS.map(({ key, label, icon: Icon, color }, i) => {
+            const on = tab === key;
+            return (
+              <button key={key} onClick={() => onChange(key)} aria-current={on ? "page" : undefined} title={`${label} (tekan ${i + 1})`} aria-keyshortcuts={String(i + 1)}
+                className="flex flex-col items-center gap-1 rounded-full py-2.5 transition-all"
+                style={{ background: on ? color : "transparent", boxShadow: on ? `0 6px 16px ${color}55` : "none" }}>
+                <Icon size={21} color={on ? "#fff" : "#667085"} strokeWidth={on ? 2.4 : 2} />
+                <span className={`text-[11px] font-bold ${on ? "text-white" : "text-slate-500"}`}>{label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
   );
 });
 
 function AboutSheet({ onClose }) {
   return (
-    <div className="fixed inset-0 z-[60] flex items-end bg-black/40" onClick={() => onClose()}>
-      <div role="dialog" aria-modal="true" aria-label="Tentang MyWORLD" onClick={(e) => e.stopPropagation()}
-        className="mx-auto max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-[2rem] bg-white p-6 text-sm leading-relaxed text-slate-600">
-        <h2 className="text-lg font-extrabold text-slate-900">Tentang MyWORLD</h2>
-        <p className="mt-1">Aplikasi kecil untuk merawat bumi lewat kebiasaan harian, dari udara yang kita hirup sampai meja makan.</p>
-        <h3 className="mt-4 font-extrabold text-slate-900">Privasi</h3>
-        <p>Tidak ada login dan tidak ada akses ke data pribadimu. Semua perhitungan berjalan di browser. Misi, poin, dan statistik hanya tersimpan di browser perangkat ini.</p>
-        <h3 className="mt-4 font-extrabold text-slate-900">Sumber dan batas angka</h3>
-        <p>Semua angka adalah estimasi edukatif untuk menumbuhkan kesadaran, bukan audit karbon. Faktor emisi memakai rata-rata yang lazim dipakai dari rujukan umum seperti IPCC dan IEA.</p>
-        <h3 className="mt-4 font-extrabold text-slate-900">Peta Ekologi</h3>
-        <p>Peta dasar berasal dari OpenStreetMap. Titik pantauan udara, air, hutan, dan limbah beserta status kondisinya (Sehat, Waspada, Buruk) menggunakan data dummy simulasi edukatif karena belum tersedia sensor resmi di tiap lokasi.</p>
-        <h3 className="mt-4 font-extrabold text-slate-900">Notifikasi</h3>
-        <p>Peringatan cuaca, kualitas udara, dan runtunan misi dihitung di perangkatmu dari catatan misi dan kondisi lingkungan.</p>
-        <h3 className="mt-4 font-extrabold text-slate-900">Pintasan</h3>
-        <p>Tekan 1 sampai 4 untuk pindah tab, dan Esc untuk menutup jendela ini.</p>
-        <button onClick={() => onClose()} className="mt-5 w-full rounded-full py-3.5 text-base font-extrabold text-white" style={{ background: EMERALD }}>Tutup</button>
-      </div>
-    </div>
+        <div className="fixed inset-0 z-[60] flex items-end bg-black/40" onClick={() => onClose()}>
+          <div role="dialog" aria-modal="true" aria-label="Tentang MyWORLD" onClick={(e) => e.stopPropagation()}
+            className="mx-auto max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-[2rem] bg-white p-6 text-sm leading-relaxed text-slate-600">
+            <h2 className="text-lg font-extrabold text-slate-900">Tentang MyWORLD</h2>
+            <p className="mt-1">Aplikasi kecil untuk merawat bumi lewat kebiasaan harian, dari udara yang kita hirup sampai meja makan.</p>
+            <h3 className="mt-4 font-extrabold text-slate-900">Privasi</h3>
+            <p>Tidak ada login dan tidak ada akses ke data pribadimu. Semua perhitungan berjalan di browser. Tidak ada server MyWORLD yang menyimpan datamu. Misi, poin, dan statistik hanya tersimpan di browser perangkat ini, dan hilang bila data browser dihapus.</p>
+            <h3 className="mt-4 font-extrabold text-slate-900">Sumber dan batas angka</h3>
+            <p>Semua angka adalah estimasi edukatif untuk menumbuhkan kesadaran, bukan audit karbon. Faktor emisi memakai rata-rata yang lazim dipakai: kisaran emisi listrik dan transportasi dari rujukan umum seperti IPCC dan IEA. Hasil nyata berbeda untuk tiap orang.</p>
+            <p className="mt-2">Data cuaca dan kualitas udara berasal dari Open-Meteo.com (lisensi CC BY 4.0). Angkanya hasil model, bukan sensor resmi. Nama tempat berasal dari OpenStreetMap (Nominatim), © kontributor OpenStreetMap. Koordinat lokasimu dikirim ke Open-Meteo dan OpenStreetMap hanya untuk cuaca dan nama tempat.</p>
+            <h3 className="mt-4 font-extrabold text-slate-900">Pemrosesan Lokal</h3>
+            <p>Skor risiko kesehatan dihitung di perangkatmu dari data Open-Meteo. Skornya indikatif untuk edukasi, bukan diagnosis medis.</p>
+            <h3 className="mt-4 font-extrabold text-slate-900">Peta Ekologi</h3>
+            <p>Peta dasar menggunakan OpenStreetMap. Titik pantauan udara, air, hutan, dan limbah menggunakan data simulasi untuk edukasi karena belum tersedia hasil pengukuran atau sensor resmi di tiap titik.</p>
+            <h3 className="mt-4 font-extrabold text-slate-900">Notifikasi</h3>
+            <p>Peringatan cuaca, kualitas udara, dan runtunan misi dihitung di perangkatmu dari data Open-Meteo dan catatan misi. Notifikasi peramban hanya aktif bila kamu mengizinkannya dan hanya muncul saat MyWORLD terbuka.</p>
+            <h3 className="mt-4 font-extrabold text-slate-900">Pintasan</h3>
+            <p>Tekan 1 sampai 4 untuk pindah tab, dan Esc untuk menutup jendela ini.</p>
+            <button onClick={() => onClose()} className="mt-5 w-full rounded-full py-3.5 text-base font-extrabold text-white" style={{ background: EMERALD }}>Tutup</button>
+          </div>
+        </div>
   );
 }
 
 export default function App() {
+  // Tab aktif disimpan di URL hash, jadi saat halaman di-refresh tetap di tab yang sama
   const [tab, setTabState] = useState(() => {
     const h = window.location.hash.replace("#", "");
     return TABS.some((t) => t.key === h) ? h : "home";
@@ -1148,7 +1114,7 @@ export default function App() {
     if (!("geolocation" in navigator)) return;
     navigator.geolocation.getCurrentPosition(
       (p) => setUserPos({ lat: p.coords.latitude, lng: p.coords.longitude }),
-      () => { /* abaikan */ },
+      () => { /* ditolak atau gagal: tetap memakai koordinat bawaan */ },
       { timeout: 10000, maximumAge: 300000 }
     );
   }, []);
@@ -1157,7 +1123,7 @@ export default function App() {
   const [toast, setToast] = useState(null);
   const notify = useCallback((msg, undo) => setToast({ msg, undo }), []);
   const closeToast = useCallback(() => setToast(null), []);
-
+  // Pintasan keyboard: 1 sampai 4 pindah tab, Esc menutup jendela
   useEffect(() => {
     const onKey = (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1169,7 +1135,7 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [setTab]);
-
+  // Muat font Nunito dari Google Fonts
   useEffect(() => {
     if (document.getElementById("nunito-font")) return;
     const link = document.createElement("link");
@@ -1178,7 +1144,6 @@ export default function App() {
     link.href = "https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Pacifico&family=Dancing+Script:wght@600;700&display=swap";
     document.head.appendChild(link);
   }, []);
-
   useEffect(() => {
     try { localStorage.setItem(DAYS_KEY, JSON.stringify(days)); } catch (e) { /* abaikan */ }
   }, [days]);
@@ -1206,7 +1171,7 @@ export default function App() {
     if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
     try { new Notification(title, { body, tag }); } catch (e) { /* abaikan */ }
   }, []);
-
+  // Umumkan peringatan baru satu kali: pemberitahuan singkat di layar, dan notifikasi sistem bila diizinkan
   useEffect(() => {
     const fresh = alerts.filter((a) => a.level !== "ok" && !npRef.current.shown[a.id]);
     if (!fresh.length) return;
@@ -1215,7 +1180,6 @@ export default function App() {
     notify(`${top.title}. ${top.short}`);
     if (npRef.current.browser) fresh.forEach((a) => sysNotify(a.title, a.body, a.id));
   }, [alerts, notify, sysNotify]);
-
   const readAll = useCallback(() => setNp((p) => ({ ...p, read: { ...p.read, ...Object.fromEntries(alerts.map((a) => [a.id, 1])) } })), [alerts]);
   const openBell = useCallback(() => { setNotifOpen(true); setAbout(false); }, []);
   const toggleBrowser = useCallback(() => {
@@ -1230,6 +1194,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#F4F7F6] text-slate-900" style={{ fontFamily: "'Nunito', sans-serif", backgroundImage: "radial-gradient(32rem 24rem at 0% 0%, rgba(125,211,252,0.35), transparent), radial-gradient(28rem 22rem at 100% 12%, rgba(253,224,71,0.22), transparent), radial-gradient(32rem 26rem at 50% 100%, rgba(196,181,253,0.30), transparent)" }}>
+
       <div className="mx-auto max-w-md px-4 pb-36 pt-6">
         <AppHeader title={TITLES[tab]} grams={missionG} pct={pct} unread={unread} onBell={openBell} />
 
@@ -1255,5 +1220,3 @@ export default function App() {
     </div>
   );
 }
-
-```
