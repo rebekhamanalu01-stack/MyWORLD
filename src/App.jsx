@@ -2,9 +2,9 @@ import React, { useState, useMemo, useEffect, useRef, useCallback, memo } from "
 import {
   Leaf, Info, Mail, Trash2, Check, Sprout, TreePine, ListChecks, RotateCcw, Flame, Award, MapPin, Wind, Waves, Layers,
   Car, Snowflake, Beef, Tv, ShoppingBag, Droplets, Bike, Sparkles, ShieldCheck,
-  CloudRain, Sun, Cloud, Home, Thermometer, Clock, Bell, Moon
+  CloudRain, Sun, Cloud, Home, Thermometer, Clock, Bell, Moon, X
 } from "lucide-react";
-import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Popup, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
@@ -259,7 +259,6 @@ const MODES = [
 function lerp(a, b, t) { return a + (b - a) * t; }
 
 function Tree({ health }) {
-  // health 0..1 → ukuran, warna, jumlah daun & buah
   const scale = lerp(0.5, 1, health);
   const hue = lerp(38, 152, health);
   const sat = lerp(45, 90, health);
@@ -418,14 +417,18 @@ const MISSIONS = [
   { id: 6, t: "Berjalan kaki atau naik angkutan umum", d: "Satu perjalanan tanpa kendaraan pribadi", p: 15, icon: Bike },
 ];
 
-/* ---------- TAB 4: PETA EKOLOGI (Data Dummy Simulasi: Ikon Natural = Kategori, Warna Pin = Kondisi) ---------- */
+/* ---------- TAB 4: PETA EKOLOGI (Ikon Putih = Kategori, Warna Pin = Kondisi) ---------- */
 const CATS = {
-  udara: { label: "Udara", icon: Wind, metric: "AQI", color: "#06B6D4" },
-  air: { label: "Air", icon: Droplets, metric: "Kualitas air", color: "#0EA5E9" },
-  hutan: { label: "Hutan", icon: TreePine, metric: "Tutupan tajuk", color: "#16A34A" },
-  limbah: { label: "Limbah", icon: Trash2, metric: "Kapasitas TPS", color: "#475569" },
+  udara: { label: "Udara", icon: Wind, metric: "AQI", tint: "#E0F2FE", accent: "#0284C7" },
+  air: { label: "Air", icon: Droplets, metric: "Kualitas air", tint: "#DBEAFE", accent: "#2563EB" },
+  hutan: { label: "Hutan", icon: TreePine, metric: "Tutupan tajuk", tint: "#DCFCE7", accent: "#15803D" },
+  limbah: { label: "Limbah", icon: Trash2, metric: "Kapasitas TPS", tint: "#F1F5F9", accent: "#475569" },
 };
-const STATUS = { Sehat: "#16A34A", Waspada: "#F97316", Buruk: "#DC2626" };
+const STATUS = {
+  Sehat: { hex: "#16A34A", pill: "bg-emerald-100 text-emerald-700", desc: "aman atau bersih" },
+  Waspada: { hex: "#F59E0B", pill: "bg-amber-100 text-amber-800", desc: "kondisi sedang" },
+  Buruk: { hex: "#EF4444", pill: "bg-rose-100 text-rose-700", desc: "tercemar atau kritis" },
+};
 
 // [kategori, status, geserLat, geserLng, nama, indikator, deskripsi]
 const DUMMY = [
@@ -449,56 +452,53 @@ const DUMMY = [
 
 const iconCache = {};
 
-// Siluet organik natural berwarna alami di dalam pin (viewBox 0 0 36 44, pusat lingkaran di 18, 17)
-function naturalGlyph(cat) {
+// Siluet putih bersih konsisten untuk setiap kategori (viewBox 0 0 36 46, pusat lingkaran di 18, 17)
+function whiteCategoryGlyph(cat, pinColor) {
   if (cat === "hutan") {
-    // Pohon pinus alami: 3 lapis hijau daun segar + batang kayu hangat
+    // Pohon pinus putih 3 tingkat dengan batang jelas
     return `
-      <rect x="16.6" y="22" width="2.8" height="4" rx="1.1" fill="#B45309" stroke="#fff" stroke-width="1" paint-order="stroke"/>
-      <path d="M18 15.6 L10.2 23 Q18 21.6 25.8 23 Z" fill="#22C55E" stroke="#fff" stroke-width="1.2" stroke-linejoin="round" paint-order="stroke"/>
-      <path d="M18 11.8 L11.7 18.7 Q18 17.5 24.3 18.7 Z" fill="#4ADE80" stroke="#fff" stroke-width="1.2" stroke-linejoin="round" paint-order="stroke"/>
-      <path d="M18 8 L13.3 14.2 Q18 13.2 22.7 14.2 Z" fill="#86EFAC" stroke="#fff" stroke-width="1.2" stroke-linejoin="round" paint-order="stroke"/>
+      <path d="M18 8.2 L12.3 15.1 H15.2 L10.7 21 H16.5 V24.8 H19.5 V21 H25.3 L20.8 15.1 H23.7 Z" fill="#FFFFFF"/>
     `;
   }
   if (cat === "air") {
-    // Tetesan air biru kristal mulus dengan kilau cahaya es
+    // Tetesan air putih solid dengan lengkung kilau air
     return `
-      <path d="M18 8.2 C18 8.2 11.5 15.5 11.5 19.9 A6.5 6.5 0 0 0 24.5 19.9 C24.5 15.5 18 8.2 18 8.2 Z" fill="#38BDF8" stroke="#fff" stroke-width="1.4" stroke-linejoin="round" paint-order="stroke"/>
-      <path d="M14.6 19.3 A3.3 3.3 0 0 0 17.4 22.7" fill="none" stroke="#E0F2FE" stroke-width="1.6" stroke-linecap="round"/>
+      <path d="M18 8.4 C18 8.4 11.6 15.4 11.6 19.8 A6.4 6.4 0 0 0 24.4 19.8 C24.4 15.4 18 8.4 18 8.4 Z" fill="#FFFFFF"/>
+      <path d="M14.7 19.3 A3.1 3.1 0 0 0 17.4 22.5" fill="none" stroke="${pinColor}" stroke-width="1.6" stroke-linecap="round"/>
     `;
   }
   if (cat === "udara") {
-    // Hembusan angin biru langit segar mengalir organik
+    // Tiga garis gelombang angin putih (selaras dengan ikon Wind)
     return `
-      <path d="M10.5 14 Q14.5 12.1 18.5 14 T25.5 13.1" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/>
-      <path d="M10.5 14 Q14.5 12.1 18.5 14 T25.5 13.1" fill="none" stroke="#06B6D4" stroke-width="1.7" stroke-linecap="round"/>
-      <path d="M9.6 17.5 Q14.5 15.7 19.5 17.5 T26.4 16.7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/>
-      <path d="M9.6 17.5 Q14.5 15.7 19.5 17.5 T26.4 16.7" fill="none" stroke="#22D3EE" stroke-width="1.7" stroke-linecap="round"/>
-      <path d="M11.6 21 Q15.5 19.5 19.5 21 T24.5 20.4" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/>
-      <path d="M11.6 21 Q15.5 19.5 19.5 21 T24.5 20.4" fill="none" stroke="#06B6D4" stroke-width="1.7" stroke-linecap="round"/>
+      <path d="M10.5 13.5 H19.5 A2 2 0 1 0 17.8 11.2" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+      <path d="M9.5 17.2 H22.8 A2.2 2.2 0 1 1 21 19.8" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+      <path d="M11.5 21 H18.2 A1.8 1.8 0 1 1 16.7 23.1" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
     `;
   }
-  // Limbah: wadah abu-abu perak alami melengkung halus
+  // Limbah: tempat sampah putih dengan gagang tutup & garis bilah vertikal
   return `
-    <path d="M15.4 11.4 C15.4 9.7 20.6 9.7 20.6 11.4" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/>
-    <path d="M15.4 11.4 C15.4 9.7 20.6 9.7 20.6 11.4" fill="none" stroke="#475569" stroke-width="1.5" stroke-linecap="round"/>
-    <path d="M11.5 12.6 Q18 11.6 24.5 12.6" fill="none" stroke="#fff" stroke-width="3.1" stroke-linecap="round"/>
-    <path d="M11.5 12.6 Q18 11.6 24.5 12.6" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round"/>
-    <path d="M12.9 14.6 Q18 14 23.1 14.6 L21.9 23.1 C21.7 24.5 20.7 25.2 19.3 25.2 H16.7 C15.3 25.2 14.3 24.5 14.1 23.1 Z" fill="#E2E8F0" stroke="#fff" stroke-width="1.3" stroke-linejoin="round" paint-order="stroke"/>
-    <path d="M16.2 17.2 L16.5 22.2 M19.8 17.2 L19.5 22.2" stroke="#475569" stroke-width="1.4" stroke-linecap="round"/>
+    <path d="M15.2 11.4 V10.3 C15.2 9.7 15.7 9.2 16.3 9.2 H19.7 C20.3 9.2 20.8 9.7 20.8 10.3 V11.4" fill="none" stroke="#FFFFFF" stroke-width="1.7" stroke-linecap="round"/>
+    <rect x="11.2" y="11.4" width="13.6" height="2" rx="1" fill="#FFFFFF"/>
+    <path d="M12.6 14.3 H23.4 L22.3 23.3 C22.1 24.4 21.2 25.1 20.1 25.1 H15.9 C14.8 25.1 13.9 24.4 13.7 23.3 Z" fill="#FFFFFF"/>
+    <path d="M16.1 16.8 L16.4 22.4 M19.9 16.8 L19.6 22.4" stroke="${pinColor}" stroke-width="1.6" stroke-linecap="round"/>
   `;
 }
 
-function pinIcon(cat, status) {
-  const key = `${cat}-${status}`;
+function pinIcon(cat, status, selected = false) {
+  const key = `${cat}-${status}-${selected ? 1 : 0}`;
   if (!iconCache[key]) {
-    const color = STATUS[status];
+    const color = STATUS[status].hex;
+    const w = selected ? 38 : 32;
+    const h = selected ? 48 : 40;
+    const halo = selected
+      ? `<circle cx="18" cy="17" r="17.5" fill="${color}" opacity="0.28"/>`
+      : "";
     iconCache[key] = L.divIcon({
       className: "",
-      html: `<svg width="32" height="40" viewBox="0 0 36 44" style="display:block;overflow:visible;filter:drop-shadow(0 3px 4px rgba(16,24,40,.28))"><path d="M18 42 C18 42 3 27.5 3 17 A15 15 0 1 1 33 17 C33 27.5 18 42 18 42 Z" fill="${color}" stroke="#fff" stroke-width="2.2"/>${naturalGlyph(cat)}</svg>`,
-      iconSize: [32, 40],
-      iconAnchor: [16, 39],
-      popupAnchor: [0, -36],
+      html: `<svg width="${w}" height="${h}" viewBox="0 0 36 46" style="display:block;overflow:visible;filter:drop-shadow(0 3px 5px rgba(16,24,40,.26))">${halo}<path d="M18 43 C18 43 3 28 3 17 A15 15 0 1 1 33 17 C33 28 18 43 18 43 Z" fill="${color}" stroke="#FFFFFF" stroke-width="2.3"/>${whiteCategoryGlyph(cat, color)}</svg>`,
+      iconSize: [w, h],
+      iconAnchor: [w / 2, h - 2],
+      popupAnchor: [0, -(h - 4)],
     });
   }
   return iconCache[key];
@@ -506,7 +506,7 @@ function pinIcon(cat, status) {
 
 const USER_ICON = L.divIcon({
   className: "",
-  html: '<span style="display:block;width:16px;height:16px;border-radius:9999px;background:#2563EB;border:3px solid #fff;box-shadow:0 0 0 6px rgba(37,99,235,.2)"></span>',
+  html: '<span style="display:block;width:16px;height:16px;border-radius:9999px;background:#2563EB;border:3px solid #fff;box-shadow:0 0 0 6px rgba(37,99,235,.22)"></span>',
   iconSize: [16, 16], iconAnchor: [8, 8],
 });
 
@@ -516,15 +516,20 @@ function FitPoints({ active, points }) {
   useEffect(() => {
     if (!active) return;
     map.invalidateSize();
-    map.fitBounds(points.map((p) => [p.lat, p.lng]), { padding: [28, 28] });
+    map.fitBounds(points.map((p) => [p.lat, p.lng]), { padding: [32, 32] });
   }, [map, active, points]);
+  return null;
+}
+
+function MapClearClick({ onClear }) {
+  useMapEvents({ click: onClear });
   return null;
 }
 
 function Chip({ on, color, onClick, children }) {
   return (
     <button onClick={onClick} aria-pressed={on}
-      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-bold shadow-[0_4px_14px_rgba(16,24,40,0.06)] ${on ? "text-white" : "bg-white text-slate-600"}`}
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold transition-all shadow-[0_3px_12px_rgba(16,24,40,0.06)] ${on ? "text-white" : "bg-white text-slate-600 hover:bg-slate-50"}`}
       style={on ? { background: color } : undefined}>
       {children}
     </button>
@@ -534,11 +539,11 @@ function Chip({ on, color, onClick, children }) {
 function EcoMap({ active, userPos }) {
   const [cat, setCat] = useState("all");
   const [status, setStatus] = useState("all");
+  const [selectedId, setSelectedId] = useState(null);
 
   const lat = userPos ? userPos.lat : DEFAULT_CENTER[0];
   const lng = userPos ? userPos.lng : DEFAULT_CENTER[1];
   const points = useMemo(() => {
-    // Nama Tapanuli hanya dipakai bila pengguna berada di sekitar Tarutung
     const near = Math.abs(lat - DEFAULT_CENTER[0]) < 0.2 && Math.abs(lng - DEFAULT_CENTER[1]) < 0.2;
     return DUMMY.map(([c, s, dLat, dLng, name, value, desc], i) => ({
       id: i, cat: c, status: s, value, desc, lat: lat + dLat, lng: lng + dLng,
@@ -547,72 +552,136 @@ function EcoMap({ active, userPos }) {
   }, [lat, lng]);
 
   const match = (p, c, s) => (c === "all" || p.cat === c) && (s === "all" || p.status === s);
-  const shown = points.filter((p) => match(p, cat, status));
+  const shown = useMemo(() => points.filter((p) => match(p, cat, status)), [points, cat, status]);
+  const selectedPoint = useMemo(() => shown.find((p) => p.id === selectedId) || null, [shown, selectedId]);
+
+  const handleCat = (k) => { setCat(k); setSelectedId(null); };
+  const handleStatus = (k) => { setStatus(k); setSelectedId(null); };
 
   return (
-    <div className="space-y-4">
-      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+    <div className="space-y-3">
+      {/* Filter Kategori */}
+      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {[["all", "Semua", Layers], ...Object.entries(CATS).map(([k, v]) => [k, v.label, v.icon])].map(([k, label, Icon]) => (
-          <Chip key={k} on={cat === k} color="#334155" onClick={() => setCat(k)}>
+          <Chip key={k} on={cat === k} color={EMERALD} onClick={() => handleCat(k)}>
             <Icon size={14} /> {label} {points.filter((p) => match(p, k, status)).length}
           </Chip>
         ))}
       </div>
-      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+
+      {/* Filter Kondisi */}
+      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {["all", ...Object.keys(STATUS)].map((k) => (
-          <Chip key={k} on={status === k} color={STATUS[k] || "#334155"} onClick={() => setStatus(k)}>
-            {STATUS[k] && <span className="h-2.5 w-2.5 rounded-full border border-white" style={{ background: STATUS[k] }} />}
+          <Chip key={k} on={status === k} color={STATUS[k]?.hex || "#334155"} onClick={() => handleStatus(k)}>
+            {STATUS[k] && (
+              <span className={`h-2.5 w-2.5 rounded-full ${status === k ? "ring-2 ring-white" : ""}`} style={{ background: STATUS[k].hex }} />
+            )}
             {k === "all" ? "Semua kondisi" : k} {points.filter((p) => match(p, cat, k)).length}
           </Chip>
         ))}
       </div>
 
-      <div className="isolate overflow-hidden rounded-[2rem] bg-white shadow-[0_8px_30px_rgba(16,24,40,0.06)] [&_.leaflet-popup-content-wrapper]:rounded-[1.5rem] [&_.leaflet-popup-content-wrapper]:shadow-[0_8px_30px_rgba(16,24,40,0.18)] [&_.leaflet-popup-content]:m-4">
-        <MapContainer center={[lat, lng]} zoom={12} scrollWheelZoom={false} className="h-[26rem] w-full">
-          <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-          <FitPoints active={active} points={points} />
-          {userPos && (
-            <Marker position={[lat, lng]} icon={USER_ICON}>
-              <Popup><div className="text-sm font-extrabold text-slate-900">Lokasi Anda</div></Popup>
-            </Marker>
-          )}
-          {shown.map((p) => (
-            <Marker key={p.id} position={[p.lat, p.lng]} icon={pinIcon(p.cat, p.status)} title={`${CATS[p.cat].label}: ${p.status}`}>
-              <Popup>
-                <div className="min-w-[200px]">
-                  <div className="text-sm font-extrabold text-slate-900">{p.name}</div>
-                  <div className="mt-1.5 flex gap-1.5">
-                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">{CATS[p.cat].label}</span>
-                    <span className="rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white" style={{ background: STATUS[p.status] }}>{p.status}</span>
-                  </div>
-                  <div className="mt-2 text-xs font-bold text-slate-800">{CATS[p.cat].metric}: {p.value}</div>
-                  <div className="mt-1 text-xs leading-relaxed text-slate-600">{p.desc}</div>
-                  <div className="mt-2 text-[10px] font-semibold text-slate-400">Data simulasi edukatif</div>
-                </div>
-              </Popup>
-            </Marker>
+      {/* Legenda Ringkas 1 Baris agar langsung terbaca */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-full bg-white px-4 py-2 text-[11px] font-bold text-slate-600 shadow-[0_4px_16px_rgba(16,24,40,0.05)]">
+        <span className="text-slate-500">Ikon putih = Kategori</span>
+        <div className="flex items-center gap-3">
+          {Object.entries(STATUS).map(([k, { hex }]) => (
+            <span key={k} className="inline-flex items-center gap-1.5 text-slate-700">
+              <span className="h-2.5 w-2.5 rounded-full" style={{ background: hex }} /> {k}
+            </span>
           ))}
-        </MapContainer>
+        </div>
       </div>
 
+      {/* Kanvas Peta + Kartu Pratinjau Terpadu */}
+      <div className="isolate overflow-hidden rounded-[2rem] bg-white shadow-[0_8px_30px_rgba(16,24,40,0.06)]">
+        <MapContainer center={[lat, lng]} zoom={12} scrollWheelZoom={false} className="h-[24rem] w-full">
+          <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+          <FitPoints active={active} points={points} />
+          <MapClearClick onClear={() => setSelectedId(null)} />
+          {userPos && (
+            <Marker position={[lat, lng]} icon={USER_ICON}>
+              <Popup><div className="text-xs font-extrabold text-slate-900">Lokasi Anda</div></Popup>
+            </Marker>
+          )}
+          {shown.map((p) => {
+            const isSel = selectedPoint?.id === p.id;
+            return (
+              <Marker
+                key={p.id}
+                position={[p.lat, p.lng]}
+                icon={pinIcon(p.cat, p.status, isSel)}
+                zIndexOffset={isSel ? 500 : 0}
+                title={`${CATS[p.cat].label} · ${p.status}`}
+                eventHandlers={{ click: () => setSelectedId(p.id) }}
+              />
+            );
+          })}
+        </MapContainer>
+
+        {/* Kartu Detail Titik Terpilih */}
+        {selectedPoint ? (() => {
+          const CatIcon = CATS[selectedPoint.cat].icon;
+          const st = STATUS[selectedPoint.status];
+          return (
+            <div className="border-t border-slate-100 bg-white p-4">
+              <div className="flex items-start gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white shadow-sm" style={{ background: st.hex }}>
+                  <CatIcon size={20} color="#FFFFFF" strokeWidth={2.3} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="text-sm font-extrabold leading-snug text-slate-900">{selectedPoint.name}</h3>
+                    <button onClick={() => setSelectedId(null)} aria-label="Tutup detail titik"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200">
+                      <X size={14} />
+                    </button>
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
+                      {CATS[selectedPoint.cat].label}
+                    </span>
+                    <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${st.pill}`}>
+                      {selectedPoint.status}
+                    </span>
+                    <span className="text-xs font-extrabold text-slate-800">
+                      · {CATS[selectedPoint.cat].metric}: {selectedPoint.value}
+                    </span>
+                  </div>
+                  <p className="mt-2 text-xs leading-relaxed text-slate-600">{selectedPoint.desc}</p>
+                </div>
+              </div>
+            </div>
+          );
+        })() : (
+          <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-3 text-center text-xs font-semibold text-slate-500">
+            Ketuk salah satu pin di peta untuk melihat nama lokasi & detail kondisinya
+          </div>
+        )}
+      </div>
+
+      {/* Panduan Visual Ikon & Warna */}
       <div className="rounded-[2rem] bg-white p-4 shadow-[0_8px_30px_rgba(16,24,40,0.06)]">
-        <p className="text-xs font-extrabold text-slate-900">Cara membaca penanda</p>
-        <p className="mt-1 text-[11px] text-slate-500">Bentuk ikon menunjukkan jenis objek, warna pin menunjukkan kondisinya.</p>
+        <p className="text-xs font-extrabold text-slate-900">Panduan ikon & warna pin</p>
+        <p className="mt-0.5 text-[11px] text-slate-500">Bentuk ikon putih menunjukkan jenis objek, warna pin menunjukkan kondisinya.</p>
         <div className="mt-3 grid grid-cols-4 gap-2">
-          {Object.entries(CATS).map(([k, { label, icon: Icon, color }]) => (
-            <div key={k} className="flex flex-col items-center gap-1 rounded-[1.25rem] bg-slate-50 p-2.5 text-[11px] font-bold text-slate-700">
-              <Icon size={20} color={color} /> {label}
+          {Object.entries(CATS).map(([k, { label, icon: Icon, tint, accent }]) => (
+            <div key={k} className="flex flex-col items-center gap-1.5 rounded-[1.25rem] bg-slate-50 p-2.5 text-[11px] font-bold text-slate-700">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full" style={{ background: tint }}>
+                <Icon size={17} color={accent} strokeWidth={2.3} />
+              </span>
+              {label}
             </div>
           ))}
         </div>
         <div className="mt-3 space-y-1.5">
-          {[["Sehat", "aman atau bersih"], ["Waspada", "kondisi sedang"], ["Buruk", "tercemar atau kritis"]].map(([k, d]) => (
+          {Object.entries(STATUS).map(([k, { hex, desc }]) => (
             <p key={k} className="flex items-center gap-2 text-xs text-slate-600">
-              <span className="h-3 w-3 rounded-full" style={{ background: STATUS[k] }} /> <b>{k}</b> {d}
+              <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: hex }} /> <b>{k}</b> — {desc}
             </p>
           ))}
         </div>
-        <p className="mt-3 text-[11px] leading-relaxed text-slate-500">Semua titik adalah data simulasi untuk edukasi, bukan hasil pengukuran atau sensor resmi.</p>
+        <p className="mt-3 text-[11px] leading-relaxed text-slate-400">Semua titik menggunakan data simulasi untuk edukasi, bukan hasil sensor resmi.</p>
       </div>
     </div>
   );
@@ -669,7 +738,6 @@ function stats(days) {
 }
 
 /* ---------- CUACA (Open-Meteo, tanpa API key) ---------- */
-// Cuaca dan kualitas udara langsung dari model Open-Meteo (bukan sensor resmi).
 const DEMO_WEATHER = null;
 
 function useWeather(pos) {
@@ -747,7 +815,6 @@ function weatherLabel(d) {
   return isRainy(d) ? "Hujan" : "Berawan";
 }
 
-// Satu kalimat saran, menyesuaikan cuaca di lokasi saat ini
 function weatherAdvice(d, place) {
   if (d.aqi !== null && d.aqi > 100)
     return `Udara kurang sehat di ${place}. Kurangi motor untuk jarak dekat, jangan bakar sampah, dan pakai masker bila perlu keluar.`;
