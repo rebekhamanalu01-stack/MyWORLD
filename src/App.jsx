@@ -418,12 +418,12 @@ const MISSIONS = [
   { id: 6, t: "Berjalan kaki atau naik angkutan umum", d: "Satu perjalanan tanpa kendaraan pribadi", p: 15, icon: Bike },
 ];
 
-/* ---------- TAB 4: PETA EKOLOGI (Data Dummy Simulasi: Ikon Natural = Kategori, Warna = Kondisi) ---------- */
+/* ---------- TAB 4: PETA EKOLOGI (Data Dummy Simulasi: Ikon Natural = Kategori, Warna Pin = Kondisi) ---------- */
 const CATS = {
-  udara: { label: "Udara", icon: Wind, metric: "AQI" },
-  air: { label: "Air", icon: Droplets, metric: "Kualitas air" },
-  hutan: { label: "Hutan", icon: TreePine, metric: "Tutupan tajuk" },
-  limbah: { label: "Limbah", icon: Trash2, metric: "Kapasitas TPS" },
+  udara: { label: "Udara", icon: Wind, metric: "AQI", color: "#06B6D4" },
+  air: { label: "Air", icon: Droplets, metric: "Kualitas air", color: "#0EA5E9" },
+  hutan: { label: "Hutan", icon: TreePine, metric: "Tutupan tajuk", color: "#16A34A" },
+  limbah: { label: "Limbah", icon: Trash2, metric: "Kapasitas TPS", color: "#475569" },
 };
 const STATUS = { Sehat: "#16A34A", Waspada: "#F97316", Buruk: "#DC2626" };
 
@@ -449,38 +449,43 @@ const DUMMY = [
 
 const iconCache = {};
 
-// Siluet organik natural di dalam pin (viewBox 0 0 36 44, pusat lingkaran di 18, 17)
-function naturalGlyph(cat, color) {
+// Siluet organik natural berwarna alami di dalam pin (viewBox 0 0 36 44, pusat lingkaran di 18, 17)
+function naturalGlyph(cat) {
   if (cat === "hutan") {
-    // Pohon pinus bertingkat alami dengan lengkung dahan halus
+    // Pohon pinus alami: 3 lapis hijau daun segar + batang kayu hangat
     return `
-      <path d="M18 8.2 L13.4 14.3 Q18 13.3 22.6 14.3 Z" fill="#fff" stroke="#fff" stroke-width="0.6" stroke-linejoin="round"/>
-      <path d="M18 12 L11.8 18.8 Q18 17.6 24.2 18.8 Z" fill="#fff" stroke="#fff" stroke-width="0.6" stroke-linejoin="round"/>
-      <path d="M18 15.8 L10.3 23.1 Q18 21.7 25.7 23.1 Z" fill="#fff" stroke="#fff" stroke-width="0.6" stroke-linejoin="round"/>
-      <rect x="16.7" y="22.3" width="2.6" height="3.6" rx="1.1" fill="#fff"/>
+      <rect x="16.6" y="22" width="2.8" height="4" rx="1.1" fill="#B45309" stroke="#fff" stroke-width="1" paint-order="stroke"/>
+      <path d="M18 15.6 L10.2 23 Q18 21.6 25.8 23 Z" fill="#22C55E" stroke="#fff" stroke-width="1.2" stroke-linejoin="round" paint-order="stroke"/>
+      <path d="M18 11.8 L11.7 18.7 Q18 17.5 24.3 18.7 Z" fill="#4ADE80" stroke="#fff" stroke-width="1.2" stroke-linejoin="round" paint-order="stroke"/>
+      <path d="M18 8 L13.3 14.2 Q18 13.2 22.7 14.2 Z" fill="#86EFAC" stroke="#fff" stroke-width="1.2" stroke-linejoin="round" paint-order="stroke"/>
     `;
   }
   if (cat === "air") {
-    // Tetesan air mulus dengan kilau cahaya lengkung
+    // Tetesan air biru kristal mulus dengan kilau cahaya es
     return `
-      <path d="M18 8.4 C18 8.4 11.6 15.6 11.6 19.9 A6.4 6.4 0 0 0 24.4 19.9 C24.4 15.6 18 8.4 18 8.4 Z" fill="#fff"/>
-      <path d="M14.7 19.4 A3.2 3.2 0 0 0 17.4 22.7" fill="none" stroke="${color}" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M18 8.2 C18 8.2 11.5 15.5 11.5 19.9 A6.5 6.5 0 0 0 24.5 19.9 C24.5 15.5 18 8.2 18 8.2 Z" fill="#38BDF8" stroke="#fff" stroke-width="1.4" stroke-linejoin="round" paint-order="stroke"/>
+      <path d="M14.6 19.3 A3.3 3.3 0 0 0 17.4 22.7" fill="none" stroke="#E0F2FE" stroke-width="1.6" stroke-linecap="round"/>
     `;
   }
   if (cat === "udara") {
-    // Hembusan angin mengalir organik
+    // Hembusan angin biru langit segar mengalir organik
     return `
-      <path d="M10.5 14 Q14.5 12.1 18.5 14 T25.5 13.1" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
-      <path d="M9.6 17.5 Q14.5 15.7 19.5 17.5 T26.4 16.7" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
-      <path d="M11.6 21 Q15.5 19.5 19.5 21 T24.5 20.4" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+      <path d="M10.5 14 Q14.5 12.1 18.5 14 T25.5 13.1" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M10.5 14 Q14.5 12.1 18.5 14 T25.5 13.1" fill="none" stroke="#06B6D4" stroke-width="1.7" stroke-linecap="round"/>
+      <path d="M9.6 17.5 Q14.5 15.7 19.5 17.5 T26.4 16.7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M9.6 17.5 Q14.5 15.7 19.5 17.5 T26.4 16.7" fill="none" stroke="#22D3EE" stroke-width="1.7" stroke-linecap="round"/>
+      <path d="M11.6 21 Q15.5 19.5 19.5 21 T24.5 20.4" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M11.6 21 Q15.5 19.5 19.5 21 T24.5 20.4" fill="none" stroke="#06B6D4" stroke-width="1.7" stroke-linecap="round"/>
     `;
   }
-  // Limbah: wadah melengkung halus tanpa sudut kotak kaku
+  // Limbah: wadah abu-abu perak alami melengkung halus
   return `
-    <path d="M15.4 11.4 C15.4 9.7 20.6 9.7 20.6 11.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>
-    <path d="M11.5 12.5 Q18 11.5 24.5 12.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
-    <path d="M12.9 14.5 Q18 13.9 23.1 14.5 L21.9 23.1 C21.7 24.5 20.7 25.2 19.3 25.2 H16.7 C15.3 25.2 14.3 24.5 14.1 23.1 Z" fill="#fff"/>
-    <path d="M16.2 17.2 L16.5 22.2 M19.8 17.2 L19.5 22.2" stroke="${color}" stroke-width="1.4" stroke-linecap="round"/>
+    <path d="M15.4 11.4 C15.4 9.7 20.6 9.7 20.6 11.4" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M15.4 11.4 C15.4 9.7 20.6 9.7 20.6 11.4" fill="none" stroke="#475569" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M11.5 12.6 Q18 11.6 24.5 12.6" fill="none" stroke="#fff" stroke-width="3.1" stroke-linecap="round"/>
+    <path d="M11.5 12.6 Q18 11.6 24.5 12.6" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round"/>
+    <path d="M12.9 14.6 Q18 14 23.1 14.6 L21.9 23.1 C21.7 24.5 20.7 25.2 19.3 25.2 H16.7 C15.3 25.2 14.3 24.5 14.1 23.1 Z" fill="#E2E8F0" stroke="#fff" stroke-width="1.3" stroke-linejoin="round" paint-order="stroke"/>
+    <path d="M16.2 17.2 L16.5 22.2 M19.8 17.2 L19.5 22.2" stroke="#475569" stroke-width="1.4" stroke-linecap="round"/>
   `;
 }
 
@@ -490,7 +495,7 @@ function pinIcon(cat, status) {
     const color = STATUS[status];
     iconCache[key] = L.divIcon({
       className: "",
-      html: `<svg width="32" height="40" viewBox="0 0 36 44" style="display:block;overflow:visible;filter:drop-shadow(0 3px 4px rgba(16,24,40,.28))"><path d="M18 42 C18 42 3 27.5 3 17 A15 15 0 1 1 33 17 C33 27.5 18 42 18 42 Z" fill="${color}" stroke="#fff" stroke-width="2.2"/>${naturalGlyph(cat, color)}</svg>`,
+      html: `<svg width="32" height="40" viewBox="0 0 36 44" style="display:block;overflow:visible;filter:drop-shadow(0 3px 4px rgba(16,24,40,.28))"><path d="M18 42 C18 42 3 27.5 3 17 A15 15 0 1 1 33 17 C33 27.5 18 42 18 42 Z" fill="${color}" stroke="#fff" stroke-width="2.2"/>${naturalGlyph(cat)}</svg>`,
       iconSize: [32, 40],
       iconAnchor: [16, 39],
       popupAnchor: [0, -36],
@@ -594,9 +599,9 @@ function EcoMap({ active, userPos }) {
         <p className="text-xs font-extrabold text-slate-900">Cara membaca penanda</p>
         <p className="mt-1 text-[11px] text-slate-500">Bentuk ikon menunjukkan jenis objek, warna pin menunjukkan kondisinya.</p>
         <div className="mt-3 grid grid-cols-4 gap-2">
-          {Object.entries(CATS).map(([k, { label, icon: Icon }]) => (
+          {Object.entries(CATS).map(([k, { label, icon: Icon, color }]) => (
             <div key={k} className="flex flex-col items-center gap-1 rounded-[1.25rem] bg-slate-50 p-2.5 text-[11px] font-bold text-slate-700">
-              <Icon size={20} /> {label}
+              <Icon size={20} color={color} /> {label}
             </div>
           ))}
         </div>
